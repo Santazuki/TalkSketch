@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TalkSketch - AI语音绘图工具</title>
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>🎨 TalkSketch</h1>
+            <p class="subtitle">AI语音绘图工具 - 用声音创作艺术</p>
+        </header>
+
+        <main>
+            <div class="canvas-container">
+                <canvas id="drawingCanvas" width="800" height="600"></canvas>
+            </div>
+
+            <div class="controls">
+                <button id="voiceBtn" class="voice-btn">
+                    <span class="icon">🎤</span>
+                    <span class="text">按住说话</span>
+                </button>
+
+                <div class="status-panel">
+                    <div class="status-item">
+                        <span class="label">状态:</span>
+                        <span id="statusText" class="value">就绪</span>
+                    </div>
+                    <div class="status-item">
+                        <span class="label">识别:</span>
+                        <span id="transcriptText" class="value">等待语音输入...</span>
+                    </div>
+                    <div class="status-item">
+                        <span class="label">当前颜色:</span>
+                        <span id="currentColor" class="color-indicator" style="background: #000000;"></span>
+                    </div>
+                    <div class="status-item">
+                        <span class="label">线条粗细:</span>
+                        <span id="currentWidth" class="value">中</span>
+                    </div>
+                </div>
+
+                <div class="action-buttons">
+                    <button id="clearBtn" class="action-btn">清空画布</button>
+                    <button id="undoBtn" class="action-btn">撤销</button>
+                </div>
+            </div>
+
+            <div class="help-panel">
+                <h3>💡 使用提示</h3>
+                <div class="help-content">
+                    <div class="help-section">
+                        <h4>基础指令:</h4>
+                        <ul>
+                            <li>"画一条线" / "画一个圆" / "画一个方块"</li>
+                            <li>"清空画布" / "撤销"</li>
+                        </ul>
+                    </div>
+                    <div class="help-section">
+                        <h4>属性指令:</h4>
+                        <ul>
+                            <li>"设置颜色为红色" / "改成蓝色"</li>
+                            <li>"线条变粗" / "线条变细"</li>
+                        </ul>
+                    </div>
+                    <div class="help-section">
+                        <h4>组合指令:</h4>
+                        <ul>
+                            <li>"在左边画一个圆"</li>
+                            <li>"画一个红色的大方块"</li>
+                        </ul>
+                    </div>
+                </div>
+            </div>
+        </main>
+
+        <footer>
+            <p>七牛云AI挑战赛作品 | 2026</p>
+        </footer>
+    </div>
+
+    <script type="module" src="js/main.js"></script>
+</body>
+</html>
