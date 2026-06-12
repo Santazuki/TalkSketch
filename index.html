@@ -3,85 +3,175 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="TalkSketch - AI语音绘图工具，用声音创作艺术">
     <title>TalkSketch - AI语音绘图工具</title>
-    <link rel="stylesheet" href="css/style.css">
+
+    <!-- CSS -->
+    <link rel="stylesheet" href="css/reset.css">
+    <link rel="stylesheet" href="css/variables.css">
+    <link rel="stylesheet" href="css/main.css">
+
+    <!-- Vue 3 CDN -->
+    <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
 </head>
 <body>
-    <div class="container">
-        <header>
-            <h1>🎨 TalkSketch</h1>
-            <p class="subtitle">AI语音绘图工具 - 用声音创作艺术</p>
+    <div id="app">
+        <!-- Header -->
+        <header class="glass" style="position: sticky; top: 0; z-index: var(--z-sticky); padding: var(--spacing-lg) 0; margin-bottom: var(--spacing-3xl);">
+            <div class="container text-center">
+                <h1 style="font-size: clamp(40px, 5vw, 64px); margin-bottom: var(--spacing-sm); background: linear-gradient(135deg, var(--color-primary) 0%, #764ba2 100%); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;">
+                    TalkSketch
+                </h1>
+                <p class="text-large" style="color: var(--color-text-secondary); font-weight: var(--font-weight-medium);">
+                    用声音创作艺术 · AI语音绘图工具
+                </p>
+            </div>
         </header>
 
-        <main>
-            <div class="canvas-container">
-                <canvas id="drawingCanvas" width="800" height="600"></canvas>
-            </div>
+        <!-- Main Content -->
+        <main class="container">
+            <!-- Canvas Section -->
+            <section class="section-sm">
+                <div class="card card-elevated" style="padding: var(--spacing-md); background: var(--color-surface);">
+                    <canvas
+                        id="drawingCanvas"
+                        width="800"
+                        height="600"
+                        style="display: block; margin: 0 auto; border-radius: var(--radius-md); background: white; max-width: 100%; height: auto;"
+                    ></canvas>
+                </div>
+            </section>
 
-            <div class="controls">
-                <button id="voiceBtn" class="voice-btn">
-                    <span class="icon">🎤</span>
-                    <span class="text">按住说话</span>
-                </button>
+            <!-- Voice Control Section -->
+            <section class="section-sm">
+                <div class="flex-center" style="margin-bottom: var(--spacing-xl);">
+                    <button
+                        @mousedown="startVoice"
+                        @mouseup="stopVoice"
+                        @touchstart="startVoice"
+                        @touchend="stopVoice"
+                        class="btn btn-primary btn-large"
+                        :class="{ 'listening': isListening }"
+                        style="min-width: 200px; padding: var(--spacing-lg) var(--spacing-3xl); font-size: var(--font-size-xl);">
+                        <span style="font-size: 1.5em;">{{ isListening ? '🎙️' : '🎤' }}</span>
+                        <span>{{ isListening ? '松开结束' : '按住说话' }}</span>
+                    </button>
+                </div>
 
-                <div class="status-panel">
-                    <div class="status-item">
-                        <span class="label">状态:</span>
-                        <span id="statusText" class="value">就绪</span>
-                    </div>
-                    <div class="status-item">
-                        <span class="label">识别:</span>
-                        <span id="transcriptText" class="value">等待语音输入...</span>
-                    </div>
-                    <div class="status-item">
-                        <span class="label">当前颜色:</span>
-                        <span id="currentColor" class="color-indicator" style="background: #000000;"></span>
-                    </div>
-                    <div class="status-item">
-                        <span class="label">线条粗细:</span>
-                        <span id="currentWidth" class="value">中</span>
+                <!-- Status Panel -->
+                <div class="card" style="background: var(--color-bg-secondary);">
+                    <div class="flex-col gap-md">
+                        <!-- Status -->
+                        <div class="flex-between">
+                            <span style="color: var(--color-text-secondary); font-weight: var(--font-weight-medium);">状态</span>
+                            <span style="color: var(--color-text-primary);">{{ statusMessage }}</span>
+                        </div>
+
+                        <!-- Transcript -->
+                        <div class="flex-between">
+                            <span style="color: var(--color-text-secondary); font-weight: var(--font-weight-medium);">识别</span>
+                            <span style="color: var(--color-primary); font-weight: var(--font-weight-medium);">{{ transcript || '等待语音输入...' }}</span>
+                        </div>
+
+                        <!-- Current Color -->
+                        <div class="flex-between">
+                            <span style="color: var(--color-text-secondary); font-weight: var(--font-weight-medium);">当前颜色</span>
+                            <div class="flex-center gap-sm">
+                                <div :style="{ width: '32px', height: '32px', borderRadius: 'var(--radius-sm)', background: currentColor, border: '2px solid var(--color-border-light)' }"></div>
+                                <span style="color: var(--color-text-primary);">{{ currentColorName }}</span>
+                            </div>
+                        </div>
+
+                        <!-- Line Width -->
+                        <div class="flex-between">
+                            <span style="color: var(--color-text-secondary); font-weight: var(--font-weight-medium);">线条粗细</span>
+                            <span style="color: var(--color-text-primary);">{{ currentLineWidthName }}</span>
+                        </div>
                     </div>
                 </div>
 
-                <div class="action-buttons">
-                    <button id="clearBtn" class="action-btn">清空画布</button>
-                    <button id="undoBtn" class="action-btn">撤销</button>
+                <!-- Action Buttons -->
+                <div class="flex gap-md" style="margin-top: var(--spacing-lg);">
+                    <button @click="clearCanvas" class="btn btn-secondary" style="flex: 1;">
+                        <span>🗑️</span>
+                        <span>清空画布</span>
+                    </button>
+                    <button @click="undoLastAction" class="btn btn-secondary" style="flex: 1;" :disabled="!canUndo">
+                        <span>↶</span>
+                        <span>撤销</span>
+                    </button>
                 </div>
-            </div>
+            </section>
 
-            <div class="help-panel">
-                <h3>💡 使用提示</h3>
-                <div class="help-content">
-                    <div class="help-section">
-                        <h4>基础指令:</h4>
-                        <ul>
-                            <li>"画一条线" / "画一个圆" / "画一个方块"</li>
-                            <li>"清空画布" / "撤销"</li>
-                        </ul>
-                    </div>
-                    <div class="help-section">
-                        <h4>属性指令:</h4>
-                        <ul>
-                            <li>"设置颜色为红色" / "改成蓝色"</li>
-                            <li>"线条变粗" / "线条变细"</li>
-                        </ul>
-                    </div>
-                    <div class="help-section">
-                        <h4>组合指令:</h4>
-                        <ul>
-                            <li>"在左边画一个圆"</li>
-                            <li>"画一个红色的大方块"</li>
-                        </ul>
+            <!-- Help Section -->
+            <section class="section-sm">
+                <div class="card" style="background: var(--color-bg-secondary);">
+                    <h3 style="color: var(--color-primary); margin-bottom: var(--spacing-lg); font-size: var(--font-size-2xl);">
+                        💡 使用提示
+                    </h3>
+                    <div class="grid grid-cols-3 gap-lg">
+                        <div>
+                            <h4 style="color: var(--color-text-primary); margin-bottom: var(--spacing-sm); font-size: var(--font-size-lg);">基础指令</h4>
+                            <ul style="list-style: none; padding: 0;">
+                                <li style="padding: var(--spacing-xs) 0; color: var(--color-text-secondary);">• 画一条线</li>
+                                <li style="padding: var(--spacing-xs) 0; color: var(--color-text-secondary);">• 画一个圆</li>
+                                <li style="padding: var(--spacing-xs) 0; color: var(--color-text-secondary);">• 画一个方块</li>
+                                <li style="padding: var(--spacing-xs) 0; color: var(--color-text-secondary);">• 清空画布</li>
+                                <li style="padding: var(--spacing-xs) 0; color: var(--color-text-secondary);">• 撤销</li>
+                            </ul>
+                        </div>
+                        <div>
+                            <h4 style="color: var(--color-text-primary); margin-bottom: var(--spacing-sm); font-size: var(--font-size-lg);">属性指令</h4>
+                            <ul style="list-style: none; padding: 0;">
+                                <li style="padding: var(--spacing-xs) 0; color: var(--color-text-secondary);">• 设置颜色为红色</li>
+                                <li style="padding: var(--spacing-xs) 0; color: var(--color-text-secondary);">• 改成蓝色</li>
+                                <li style="padding: var(--spacing-xs) 0; color: var(--color-text-secondary);">• 线条变粗</li>
+                                <li style="padding: var(--spacing-xs) 0; color: var(--color-text-secondary);">• 线条变细</li>
+                            </ul>
+                        </div>
+                        <div>
+                            <h4 style="color: var(--color-text-primary); margin-bottom: var(--spacing-sm); font-size: var(--font-size-lg);">组合指令</h4>
+                            <ul style="list-style: none; padding: 0;">
+                                <li style="padding: var(--spacing-xs) 0; color: var(--color-text-secondary);">• 在左边画一个圆</li>
+                                <li style="padding: var(--spacing-xs) 0; color: var(--color-text-secondary);">• 画一个红色的大方块</li>
+                                <li style="padding: var(--spacing-xs) 0; color: var(--color-text-secondary);">• 在中间画一条线</li>
+                            </ul>
+                        </div>
                     </div>
                 </div>
-            </div>
+            </section>
         </main>
 
-        <footer>
+        <!-- Footer -->
+        <footer style="text-align: center; padding: var(--spacing-3xl) 0; color: var(--color-text-tertiary);">
             <p>七牛云AI挑战赛作品 | 2026</p>
         </footer>
     </div>
 
-    <script type="module" src="js/main.js"></script>
+    <!-- App Script -->
+    <script type="module" src="js/app.js"></script>
+
+    <style>
+        .btn.listening {
+            animation: pulse 1.5s infinite;
+            background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%);
+        }
+
+        @keyframes pulse {
+            0%, 100% { transform: scale(1); }
+            50% { transform: scale(1.05); }
+        }
+
+        .btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        @media (max-width: 768px) {
+            .grid-cols-3 {
+                grid-template-columns: 1fr !important;
+            }
+        }
+    </style>
 </body>
 </html>
