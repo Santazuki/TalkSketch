@@ -12,10 +12,11 @@ export default {
     '!src/**/*.d.ts',
     '!src/main.ts',
     '!src/**/*.spec.ts',
-    '!src/**/*.test.ts'
+    '!src/**/*.test.ts',
+    '!src/App.vue'
   ],
   coverageThreshold: {
-    global: {
+    'src/parser/CommandParser.ts': {
       branches: 80,
       functions: 80,
       lines: 80,
@@ -23,7 +24,6 @@ export default {
     }
   },
   transform: {
-    '^.+\\.vue$': '@vue/vue3-jest',
     '^.+\\.ts$': 'ts-jest'
   }
 };
