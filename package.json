@@ -4,15 +4,15 @@
   "description": "AI语音绘图工具 - 七牛云AI挑战赛作品",
   "type": "module",
   "scripts": {
-    "dev": "vite",
-    "build": "vue-tsc && vite build",
-    "preview": "vite preview",
-    "type-check": "vue-tsc --noEmit",
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "lint": "next lint",
+    "type-check": "tsc --noEmit",
     "test": "jest",
     "test:watch": "jest --watch",
     "test:coverage": "jest --coverage",
-    "lint": "eslint . --ext .ts,.vue",
-    "format": "prettier --write \"**/*.{ts,vue,css,html,md}\"",
+    "format": "prettier --write \"**/*.{ts,tsx,css,html,md}\"",
     "prepare": "husky"
   },
   "keywords": [
