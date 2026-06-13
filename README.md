@@ -1,33 +1,31 @@
 # TalkSketch - AI语音绘图工具
 
-> 🎨 用声音创作艺术 - 七牛云AI实训营作品
+> 🎨 用声音创作艺术 - 七牛云AI实训营作品（Next.js 版）
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](https://opensource.org/licenses/MIT)
-[![TypeScript](https://img.shields.io/badge/TypeScript-6.0-blue)](https://www.typescriptlang.org/)
-[![Vue 3](https://img.shields.io/badge/Vue-3.4-green)](https://vuejs.org/)
-[![Test Coverage](https://img.shields.io/badge/Coverage-100%25-brightgreen)](./src/parser/CommandParser.test.ts)
-[![PRs](https://img.shields.io/badge/PRs-5%20merged-success)](https://github.com/Santazuki/TalkSketch/pulls?q=is%3Apr+is%3Amerged)
-[![CI](https://img.shields.io/badge/CI-passing-brightgreen)](https://github.com/Santazuki/TalkSketch/actions)
-[![Status](https://img.shields.io/badge/Status-Ready%20to%20Submit-success)](https://github.com/Santazuki/TalkSketch)
+[![TypeScript](https://img.shields.io/badge/TypeScript-5.0-blue)](https://www.typescriptlang.org/)
+[![Next.js](https://img.shields.io/badge/Next.js-14-black)](https://nextjs.org/)
+[![React](https://img.shields.io/badge/React-18-blue)](https://reactjs.org/)
+[![PRs](https://img.shields.io/badge/PRs-16%20merged-success)](https://github.com/Santazuki/TalkSketch/pulls?q=is%3Apr+is%3Amerged)
+[![Status](https://img.shields.io/badge/Status-Ready-success)](https://github.com/Santazuki/TalkSketch)
 
 ## 📊 项目状态
 
+**版本**: v2.0 (Next.js 版)  
 **开发阶段**: ✅ 已完成  
-**PR 合并**: ✅ 5/5 已合并  
-**测试覆盖**: ✅ 100%  
-**CI/CD**: ✅ 已配置  
-**文档**: ✅ 完整  
-**待完成**: ⏳ 演示视频录制
+**PR 合并**: ✅ 16/16 已合并  
+**架构**: Next.js 14 + React 18 + TypeScript  
+**部署**: 🚀 可部署到 Vercel
 
 ---
 
 ## 📖 项目简介
 
-TalkSketch 是一款创新的AI语音绘图工具，让用户通过纯语音指令完成绘图创作，无需鼠标和键盘操作。采用 Apple 极简设计风格，提供流畅自然的交互体验。
+TalkSketch 是一款创新的AI语音绘图工具，采用 **Next.js 全栈架构**，支持本地语音识别和云端 AI 增强功能。用户通过纯语音指令完成绘图创作，无需鼠标和键盘操作。
 
 ### 🎥 演示视频
 
-- **B站**: [待上传](#) <!-- TODO: 上传后替换链接 -->
+- **B站**: [待上传](#)
 - **视频时长**: 2-3 分钟
 - **内容**: 完整功能演示、语音指令示例、核心模块讲解
 
@@ -35,8 +33,11 @@ TalkSketch 是一款创新的AI语音绘图工具，让用户通过纯语音指�
 
 - 🎤 **纯语音控制** - 完全通过语音完成所有操作
 - 🎨 **智能指令解析** - 自然语言理解，支持组合指令
+- 🚀 **双模式识别** - 本地免费模式 + MIMO-v2.5 云端增强
+- 🖼️ **AI 图像生成** - GPT-image-2 集成（模拟模式）
+- 💰 **费用控制** - 二次确认、限额管理、实时追踪
 - ⚡ **实时反馈** - 即时语音确认和状态显示
-- 🎯 **零成本部署** - 纯前端架构，无需服务器
+- 🎯 **Next.js 全栈** - API Routes 后端 + React 前端
 - 📱 **响应式设计** - 支持桌面和移动设备
 - 🔒 **类型安全** - TypeScript strict mode
 
@@ -58,10 +59,13 @@ cd TalkSketch
 # 安装依赖
 npm install
 
+# 配置环境变量（可选，使用模拟模式）
+cp .env.local.example .env.local
+
 # 启动开发服务器
 npm run dev
 
-# 访问 http://localhost:8080
+# 访问 http://localhost:3000
 ```
 
 ### 构建生产版本
@@ -70,8 +74,15 @@ npm run dev
 # 构建
 npm run build
 
-# 预览构建结果
-npm run preview
+# 启动生产服务器
+npm start
+```
+
+### 部署到 Vercel
+
+```bash
+# 一键部署
+vercel
 ```
 
 ### 运行测试
@@ -111,7 +122,7 @@ npm run format
 
 ### 支持的语音指令
 
-#### 绘制图形
+#### 🖌️ 基础绘图
 
 ```
 画一条线
@@ -121,21 +132,31 @@ npm run format
 画一个红色的圆形
 ```
 
-#### 设置属性
+#### 🎨 属性设置
 
 ```
 设置颜色为红色
 改成蓝色
-线条变粗
-线条变细
 ```
 
-#### 画布操作
+#### 🖼️ AI 图像生成
+
+```
+生成一只可爱的猫
+画一张风景画
+```
+
+#### 🧹 画布操作
 
 ```
 清空画布
 撤销
 ```
+
+#### 🔄 模式切换
+
+- 勾选"增强模式"开启 MIMO-v2.5 云端识别
+- 默认使用本地免费模式
 
 #### 组合指令
 
@@ -160,64 +181,58 @@ npm run format
 
 #### 核心框架
 
-- **Vue 3.4.0** - 前端框架（Composition API）
-- **TypeScript 6.0.3** - 类型安全（strict mode）
-- **Vite 5.0.0** - 构建工具
+- **Next.js 14.2.0** - 全栈框架（App Router）
+- **React 18.3.0** - 前端框架
+- **TypeScript 5.0** - 类型安全（strict mode）
 
-#### 开发工具
+#### 后端 API
 
-- **ESLint 8.57.1** - 代码检查
-- **Prettier 3.0.0** - 代码格式化
-- **Husky 9.1.7** - Git hooks
-- **lint-staged 17.0.7** - 暂存文件检查
-
-#### 测试框架
-
-- **Jest 29.7.0** - 单元测试框架
-- **ts-jest 29.4.11** - TypeScript 支持
-- **@types/jest 30.0.0** - Jest 类型定义
+- **Next.js API Routes** - 服务端 API
+- **MIMO-v2.5** - 云端语音识别（模拟模式）
+- **GPT-image-2** - AI 图像生成（模拟模式）
 
 #### 浏览器 API（零成本）
 
-- **Web Speech API** - 语音识别和合成
+- **Web Speech API** - 本地语音识别和合成
 - **Canvas 2D API** - 图形绘制
+
+#### 开发工具
+
+- **ESLint** - 代码检查
+- **Prettier** - 代码格式化
+- **Husky** - Git hooks
+- **lint-staged** - 暂存文件检查
 
 ### 目录结构
 
 ```
 TalkSketch/
-├── src/
-│   ├── types.ts                    # TypeScript 类型定义
-│   ├── main.ts                     # 应用入口
-│   ├── App.vue                     # 主组件
-│   ├── vite-env.d.ts              # Vite 环境声明
-│   ├── speech/                     # 语音模块
-│   │   ├── SpeechRecorder.ts      # 语音识别
-│   │   └── TTS.ts                 # 文本转语音
-│   ├── parser/                     # 指令解析模块
-│   │   ├── CommandParser.ts       # 指令解析器
-│   │   └── CommandParser.test.ts  # 单元测试
-│   ├── drawing/                    # 绘图模块
-│   │   ├── CanvasManager.ts       # Canvas 管理
-│   │   └── history.ts             # 历史记录
-│   ├── utils/                      # 工具模块
-│   │   └── constants.ts           # 常量配置
-│   └── styles/                     # 样式文件
-│       ├── reset.css              # 样式重置
-│       ├── variables.css          # CSS 变量
-│       └── main.css               # 主样式
-├── docs/                           # 文档目录
-│   ├── DESIGN.md                  # 设计文档
-│   └── FRONTEND_GUIDE.md          # 前端开发规范
-├── CHANGELOG.md                    # 项目进展记录
-├── README.md                       # 项目说明
-├── package.json                    # 依赖配置
-├── tsconfig.json                   # TypeScript 配置
-├── vite.config.ts                  # Vite 配置
-├── jest.config.js                  # Jest 配置
-├── .eslintrc.cjs                   # ESLint 配置
-├── .prettierrc.cjs                 # Prettier 配置
-└── .lintstagedrc.json             # lint-staged 配置
+├── app/
+│   ├── page.tsx                     # 主页面
+│   ├── layout.tsx                   # 根布局
+│   ├── globals.css                  # 全局样式
+│   ├── api/
+│   │   ├── transcribe/route.ts      # MIMO 语音识别 API
+│   │   └── generate-image/route.ts  # GPT 图像生成 API
+├── components/
+│   ├── CanvasArea.tsx               # Canvas 组件
+│   ├── AudioRecorder.tsx            # 语音录制
+│   ├── ModeToggle.tsx               # 模式切换
+│   └── CostIndicator.tsx            # 费用统计
+├── lib/
+│   ├── parser/
+│   │   └── CommandParser.ts         # 指令解析
+│   ├── drawing/
+│   │   ├── BasicDrawer.ts           # 几何图形
+│   │   └── HistoryStack.ts          # 历史栈
+│   ├── utils/
+│   │   └── constants.ts             # 常量配置
+│   └── types/
+│       └── drawing.ts               # 类型定义
+├── .env.local.example               # 环境变量模板
+├── DESIGN.md                        # 架构设计文档
+├── README.md                        # 项目说明
+└── CHANGELOG.md                     # 变更日志
 ```
 
 ### 核心模块
