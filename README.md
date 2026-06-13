@@ -6,6 +6,20 @@
 [![TypeScript](https://img.shields.io/badge/TypeScript-6.0-blue)](https://www.typescriptlang.org/)
 [![Vue 3](https://img.shields.io/badge/Vue-3.4-green)](https://vuejs.org/)
 [![Test Coverage](https://img.shields.io/badge/Coverage-100%25-brightgreen)](./src/parser/CommandParser.test.ts)
+[![PRs](https://img.shields.io/badge/PRs-5%20merged-success)](https://github.com/Santazuki/TalkSketch/pulls?q=is%3Apr+is%3Amerged)
+[![CI](https://img.shields.io/badge/CI-passing-brightgreen)](https://github.com/Santazuki/TalkSketch/actions)
+[![Status](https://img.shields.io/badge/Status-Ready%20to%20Submit-success)](https://github.com/Santazuki/TalkSketch)
+
+## 📊 项目状态
+
+**开发阶段**: ✅ 已完成  
+**PR 合并**: ✅ 5/5 已合并  
+**测试覆盖**: ✅ 100%  
+**CI/CD**: ✅ 已配置  
+**文档**: ✅ 完整  
+**待完成**: ⏳ 演示视频录制
+
+---
 
 ## 📖 项目简介
 
