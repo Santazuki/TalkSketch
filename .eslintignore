@@ -1,0 +1,5 @@
+*.vue
+node_modules/
+dist/
+*.test.ts
+*.spec.ts

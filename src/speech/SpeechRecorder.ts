@@ -1,6 +1,6 @@
 // 语音识别封装
 export class SpeechRecorder {
-  private recognition: SpeechRecognition | null = null;
+  private recognition: InstanceType<typeof SpeechRecognition> | null = null;
   private isRecording = false;
 
   constructor() {
@@ -14,7 +14,9 @@ export class SpeechRecorder {
     }
 
     const SpeechRecognition =
-      window.SpeechRecognition || (window as any).webkitSpeechRecognition;
+      window.SpeechRecognition ||
+      (window as Window & { webkitSpeechRecognition: typeof SpeechRecognition })
+        .webkitSpeechRecognition;
     this.recognition = new SpeechRecognition();
     this.recognition.continuous = false;
     this.recognition.interimResults = false;
@@ -22,10 +24,7 @@ export class SpeechRecorder {
   }
 
   // 开始录音
-  start(
-    onResult: (transcript: string) => void,
-    onError?: (error: string) => void
-  ): void {
+  start(onResult: (transcript: string) => void, onError?: (error: string) => void): void {
     if (!this.recognition) {
       onError?.('语音识别未初始化');
       return;
@@ -53,7 +52,7 @@ export class SpeechRecorder {
 
     try {
       this.recognition.start();
-    } catch (e) {
+    } catch {
       this.isRecording = false;
       onError?.('无法启动语音识别');
     }

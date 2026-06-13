@@ -116,13 +116,13 @@
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted, computed } from 'vue';
+import { ref, onMounted } from 'vue';
 import { CanvasManager } from './drawing/CanvasManager';
 import { SpeechRecorder } from './speech/SpeechRecorder';
 import { TTS } from './speech/TTS';
 import { CommandParser } from './parser/CommandParser';
 import { POSITIONS, SIZES } from './utils/constants';
-import type { Command, CommandParams } from './types';
+import type { CommandParams } from './types';
 
 // 初始化核心模块
 const canvasManager = new CanvasManager();
