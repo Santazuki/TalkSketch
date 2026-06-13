@@ -1,44 +1,54 @@
-# 依赖目录
+# 依赖
 node_modules/
-.pnp
-.pnp.js
+package-lock.json
+
+# 构建产物
+dist/
+.vite/
 
 # 测试覆盖率
 coverage/
 *.lcov
 
-# 生产构建
-dist/
-build/
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
 
-# 环境变量
-.env
-.env.local
-.env.*.local
+# OS
+.DS_Store
+Thumbs.db
 
 # 日志
 *.log
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
-pnpm-debug.log*
-lerna-debug.log*
 
-# 编辑器
-.vscode/
-.idea/
-*.swp
-*.swo
-*~
-.DS_Store
+# 环境变量
+.env
+.env.local
+.env.*.local
 
-# API配置（含密钥）
-js/config/api-config.js
+# Claude 相关
+.claude/
+.agents/
+skills-lock.json
 
 # 临时文件
 *.tmp
 *.temp
-.cache/
+fix-author.sh
 
-# 系统文件
-Thumbs.db
+# 旧文件
+js/
+css/
+demo/
+FINAL_CHECKLIST.md
+IMPLEMENTATION_PLAN.md
+PROJECT_SUMMARY.md
+SUBMISSION_GUIDE.md
+.prettierrc.json
+七牛云议题.md
