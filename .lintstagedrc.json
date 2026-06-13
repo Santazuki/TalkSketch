@@ -1,4 +1,4 @@
 {
-  "*.{ts,vue}": ["eslint --fix", "prettier --write"],
+  "*.{ts,tsx}": ["eslint --fix --ignore-pattern next-env.d.ts", "prettier --write"],
   "*.{css,md,json}": ["prettier --write"]
 }

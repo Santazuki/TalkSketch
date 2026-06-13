@@ -489,3 +489,419 @@ TypeScript + Vue 3 + Vite + Web Speech API + Canvas
 **创建日期**: 2026-06-13  
 **最后更新**: 2026-06-13 18:30  
 **状态**: ✅ 实施完成，持续迭代中
+
+---
+
+## 14. Next.js 迁移计划（v3.0）
+
+### 14.1 迁移背景
+
+**时间**: 2026-06-13 开始，2026-06-14 23:59 前完成  
+**原因**: 七牛云实训营强制要求 Next.js 技术栈  
+**决策**: 完全从 Vue 3 迁移到 Next.js + React（紧急48小时完成）
+
+**原 Vue 3 方案**（v1.0-v2.0）：
+
+- 纯前端 Vue 3 + Vite 单页应用
+- Web Speech API 本地语音识别
+- Canvas 2D 基础绘图（圆形、矩形、直线）
+- 规则引擎指令解析（无 AI）
+- 零成本部署（GitHub Pages）
+- ✅ 已完成 80%，100% 测试覆盖率
+- ❌ 不符合实训营 Next.js 要求，必须重写
+
+### 14.2 新架构设计
+
+**技术栈变更**:
+
+- Vue 3 + Vite → Next.js 14 + React 18
+- 纯前端 → Next.js 全栈（App Router + API Routes）
+- Web Speech API（本地）→ 本地 + MIMO-v2.5（云端）
+- 无 AI 图像生成 → GPT-image-2 API
+
+**新增功能**:
+
+1. **双模式语音识别**:
+   - 本地模式: Web Speech API（免费）
+   - 增强模式: MIMO-v2.5 API（¥0.04/次，需用户确认）
+   - 语音切换指令支持
+   - 会话限额: 20次/会话
+   - 自动降级机制
+
+2. **AI 图像生成**:
+   - GPT-image-2 API 集成
+   - 二次确认流程（¥0.3/张）
+   - 每日限额: 5张/天
+   - 图片操作: 移动、缩放、删除（语音控制）
+
+3. **成本控制系统**:
+   - 前端会话计数器（sessionStorage）
+   - 后端每日限额（内存 Map）
+   - 实时费用显示
+   - 限额警告（80%、100%）
+   - 模拟模式（MIMO_MOCK、IMAGE_GEN_MOCK）
+
+### 14.3 目录结构（Next.js App Router）
+
+```
+project-root/
+├── app/
+│   ├── page.tsx                      # 主界面
+│   ├── layout.tsx                    # 根布局
+│   ├── globals.css
+│   ├── api/
+│   │   ├── transcribe/route.ts      # MIMO 语音识别
+│   │   ├── generate-image/route.ts  # GPT 图像生成
+│   │   └── cost-stats/route.ts      # 费用统计
+├── components/
+│   ├── CanvasArea.tsx               # Canvas 组件
+│   ├── AudioRecorder.tsx            # 录音控制
+│   ├── ModeToggle.tsx               # 模式切换
+│   ├── CostIndicator.tsx            # 费用指示器
+│   └── VoiceFeedback.tsx            # TTS 反馈
+├── lib/
+│   ├── services/
+│   │   ├── MimoService.ts           # MIMO 客户端
+│   │   └── GptImageService.ts       # GPT 客户端
+│   ├── parser/
+│   │   └── CommandParser.ts         # 指令解析器
+│   ├── drawing/
+│   │   ├── BasicDrawer.ts           # 几何图形
+│   │   ├── ImageDrawer.ts           # 图片管理
+│   │   └── HistoryStack.ts          # 历史栈
+│   ├── middleware/
+│   │   ├── rateLimiter.ts           # 限流
+│   │   └── logger.ts                # 日志
+│   └── utils/
+│       ├── costCounter.ts           # 费用计数
+│       └── mockData.ts              # 模拟数据
+```
+
+### 14.4 可复用的 Vue 代码
+
+**直接移植**（最小改动）:
+
+1. **CommandParser.ts** (115行)
+   - 所有正则和提取逻辑
+   - 41个测试用例
+   - 仅需调整 import 语法
+
+2. **constants.ts** (66行)
+   - COLORS, SHAPES, SIZES, POSITIONS
+   - 直接复制
+
+3. **CanvasManager → BasicDrawer** (146行)
+   - drawLine, drawCircle, drawRectangle
+   - 改为 React hooks 调用
+
+**需要适配**:
+
+1. **SpeechRecorder** → React hooks 封装
+2. **App.vue** → page.tsx (JSX 语法)
+3. **Composition API** → React Hooks
+
+**全新实现**:
+
+1. MIMO API 集成（无 Vue 对应）
+2. GPT-image-2 集成（无 Vue 对应）
+3. ImageDrawer（新功能）
+4. 成本追踪系统（新功能）
+5. Next.js API Routes（Vue 无后端）
+
+### 14.5 实施计划（按功能拆分 PR）
+
+**注**: 采用 vibe coding 模式，按功能自然拆分 PR，严格遵循 CLAUDE.md 规范
+
+**核心原则**:
+
+- 每个 PR 解决一个明确的功能点
+- 小粒度提交，持续集成
+- 每个 PR 必须：功能描述 + 实现思路 + 测试方式
+- 遵循 Conventional Commits
+
+**预期 PR 列表**（动态调整）:
+
+1. feat/nextjs-setup - Next.js 初始化 + 核心逻辑迁移
+2. feat/canvas-component - Canvas 组件 + React hooks 适配
+3. feat/voice-recognition - 本地语音识别 + 指令解析
+4. feat/mimo-api - MIMO 后端 API（模拟模式）
+5. feat/mimo-frontend - MIMO 前端集成 + 费用控制
+6. feat/image-api - 图像生成 API（模拟模式）
+7. feat/image-operations - 图像生成 + 操作功能
+8. feat/undo-redo - 历史记录管理
+9. feat/cost-indicator - 费用追踪 UI
+10. test/integration - 集成测试
+11. docs/complete - 文档 + Demo 视频
+12. chore/final - 最终验收
+
+**时间分配**: 根据实际进度灵活调整
+
+### 14.6 API 规范
+
+#### POST /api/transcribe (MIMO-v2.5)
+
+**请求**:
+
+```
+multipart/form-data
+- audio: File (audio/webm, ≤5MB, ≤30s)
+```
+
+**响应**:
+
+```json
+{
+  "code": 0,
+  "message": "success",
+  "data": { "text": "画一个圆" }
+}
+```
+
+**错误码**:
+
+- 400: 参数错误
+- 401: API Key 缺失
+- 429: 限流（5次/分钟）
+- 500: 内部错误
+
+#### POST /api/generate-image (GPT-image-2)
+
+**请求**:
+
+```json
+{
+  "prompt": "一只戴帽子的企鹅",
+  "confirmed": true
+}
+```
+
+**响应（第一次，未确认）**:
+
+```json
+{
+  "code": 1001,
+  "message": "请确认生成图片，费用约0.3元"
+}
+```
+
+**响应（第二次，已确认）**:
+
+```json
+{
+  "code": 0,
+  "data": { "url": "https://..." },
+  "cost": { "estimatedPrice": 0.3 }
+}
+```
+
+**错误码**:
+
+- 400: 参数错误
+- 429: 每日限额（5张/天）
+- 500: 内部错误
+
+### 14.7 成本控制策略详解
+
+#### 前端成本控制
+
+**MIMO 会话计数**:
+
+```typescript
+// sessionStorage 存储
+const count = parseInt(sessionStorage.getItem('mimoCount') || '0');
+if (count >= 20) {
+  // TTS 提示: "已达到会话限额"
+  return;
+}
+sessionStorage.setItem('mimoCount', (count + 1).toString());
+```
+
+**首次 MIMO 确认**:
+
+```typescript
+// 状态机
+IDLE → ASK_CONFIRMATION → WAIT_VOICE → CONFIRMED/CANCELLED
+// TTS: "每次识别约0.04元，是否继续？请说'确认'"
+// 等待语音输入 "确认" 或 "取消"
+```
+
+#### 后端成本控制
+
+**每日限额计数**:
+
+```typescript
+// 内存 Map，IP 为 key
+const dailyCounters = new Map<
+  string,
+  {
+    date: string;
+    count: number;
+  }
+>();
+
+function checkDailyLimit(ip: string): boolean {
+  const today = new Date().toISOString().split('T')[0];
+  const record = dailyCounters.get(ip);
+
+  if (!record || record.date !== today) {
+    dailyCounters.set(ip, { date: today, count: 0 });
+    return true;
+  }
+
+  return record.count < 5;
+}
+```
+
+**限流机制**:
+
+```typescript
+// 滑动窗口，5次/分钟
+const requestLog = new Map<string, number[]>();
+
+function checkRateLimit(ip: string): boolean {
+  const now = Date.now();
+  const window = 60000; // 1分钟
+
+  const timestamps = requestLog.get(ip) || [];
+  const recent = timestamps.filter(t => now - t < window);
+
+  if (recent.length >= 5) return false;
+
+  recent.push(now);
+  requestLog.set(ip, recent);
+  return true;
+}
+```
+
+### 14.8 风险与缓解
+
+| 风险                    | 影响 | 缓解措施                    |
+| ----------------------- | ---- | --------------------------- |
+| 72h 紧张时间线          | 高   | 复用 Vue 逻辑，优先 P0 功能 |
+| MIMO/GPT API 可能不存在 | 中   | 实现完整模拟模式            |
+| 内存计数器重启丢失      | 低   | 文档说明，demo 可接受       |
+| Web Speech API 兼容性   | 低   | 文档说明浏览器要求          |
+| Canvas 测试困难         | 中   | jest-canvas-mock + 手动验证 |
+
+### 14.9 测试策略
+
+**单元测试（≥80% 覆盖率）**:
+
+- CommandParser: 100%（41个测试）
+- MimoService: mock fetch
+- GptImageService: mock fetch
+- costCounter: 会话/每日限额
+- rateLimiter: 滑动窗口
+
+**集成测试**:
+
+- API Routes: supertest
+- 组件: React Testing Library
+- 端到端: Playwright（可选）
+
+**测试工具**:
+
+- Jest 29
+- React Testing Library
+- supertest
+- jest-canvas-mock
+
+### 14.10 成功标准
+
+**功能完整性**:
+
+- ✅ P0 所有功能（基础绘图、颜色、位置、尺寸、画布操作）
+- ✅ 复杂指令（"在左上角画一个大的红色圆"）
+- ✅ MIMO 模式切换 + 确认流程
+- ✅ AI 图像生成 + 确认流程
+- ✅ 图片操作（移动、缩放、删除）
+- ✅ 撤销/重做
+- ✅ 成本追踪和限额
+
+**技术质量**:
+
+- ✅ TypeScript strict mode
+- ✅ 测试覆盖率 ≥80%
+- ✅ CI 流水线通过
+- ✅ next build 成功
+
+**流程合规**:
+
+- ✅ 12 个 PR 全部合并
+- ✅ Commit 分布在 72 小时
+- ✅ 每个 PR 有完整描述
+- ✅ Conventional Commits
+- ✅ CHANGELOG 持续更新
+
+**文档完整**:
+
+- ✅ README 完整
+- ✅ DESIGN.md 对比表
+- ✅ Demo 视频（B站）
+
+### 14.11 环境变量配置
+
+**.env.local**:
+
+```bash
+# MIMO-v2.5 API
+MIMO_API_KEY=your_mimo_key
+MIMO_API_URL=https://api.mimo.com/v2.5/transcribe
+MIMO_MAX_PER_SESSION=20
+MIMO_MOCK=false
+
+# GPT-image-2 API
+GPT_IMAGE_API_KEY=your_gpt_image_key
+GPT_IMAGE_API_URL=https://api.gpt-image-2.com/v1/images/generations
+IMAGE_GEN_MAX_DAILY=5
+IMAGE_GEN_MOCK=false
+
+# 限流配置
+RATE_LIMIT_WINDOW_MS=60000
+RATE_LIMIT_MAX_REQUESTS=5
+```
+
+### 14.12 迁移时间表（紧急调整）
+
+**截止时间**: 2026-06-14 23:59（不到48小时）
+
+**紧急策略**:
+
+- 简化 PR 流程：从 12 个 PR 合并为 6 个大 PR
+- 优先实现核心功能（P0），延后非关键功能
+- 使用模拟模式（MIMO_MOCK、IMAGE_GEN_MOCK）加速开发
+- 复用 Vue 代码，最小化重写
+
+**调整后的 PR 计划**:
+
+| PR  | 分支名                | 功能                              | 时间 |
+| --- | --------------------- | --------------------------------- | ---- |
+| #1  | feat/nextjs-setup     | Next.js 初始化 + 基础配置         | 2h   |
+| #2  | feat/core-logic       | Canvas + CommandParser + 本地语音 | 6h   |
+| #3  | feat/mimo-integration | MIMO 完整集成（模拟模式）         | 4h   |
+| #4  | feat/image-generation | 图像生成完整功能（模拟模式）      | 4h   |
+| #5  | feat/testing-docs     | 测试 + 文档 + CI                  | 4h   |
+| #6  | feat/demo-final       | Demo 视频 + 最终验收              | 4h   |
+
+**总计**: 24 小时实际开发时间
+
+**时间线**:
+
+- **2026-06-13 晚上（19:00-23:00）**: PR #1 + 开始 PR #2
+- **2026-06-14 上午（08:00-12:00）**: 完成 PR #2
+- **2026-06-14 下午（13:00-17:00）**: PR #3 + PR #4
+- **2026-06-14 晚上（18:00-22:00）**: PR #5 + PR #6
+- **2026-06-14 深夜（22:00-23:59）**: 最终测试 + 提交
+
+**风险应对**:
+
+- 如果时间不够：进一步简化为 3 个 PR（核心功能 + MIMO/图像 + 文档）
+- 测试覆盖率目标降至 60%（核心模块必须测试）
+- Demo 视频简化为 1 分钟核心演示
+
+---
+
+**文档版本**: v3.0（Next.js 迁移版）  
+**创建日期**: 2026-06-14  
+**最后更新**: 2026-06-14  
+**状态**: 📋 规划完成，准备实施
