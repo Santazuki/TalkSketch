@@ -8,8 +8,12 @@
     "build": "vue-tsc && vite build",
     "preview": "vite preview",
     "type-check": "vue-tsc --noEmit",
+    "test": "jest",
+    "test:watch": "jest --watch",
+    "test:coverage": "jest --coverage",
     "lint": "eslint . --ext .ts,.vue",
-    "format": "prettier --write \"**/*.{ts,vue,css,html,md}\""
+    "format": "prettier --write \"**/*.{ts,vue,css,html,md}\"",
+    "prepare": "husky"
   },
   "keywords": [
     "voice-control",
@@ -21,14 +25,22 @@
   "author": "Santaz",
   "license": "MIT",
   "devDependencies": {
+    "@types/jest": "^30.0.0",
     "@types/node": "^25.9.3",
     "@typescript-eslint/eslint-plugin": "^8.61.0",
     "@typescript-eslint/parser": "^8.61.0",
     "@vitejs/plugin-vue": "^5.0.0",
+    "@vue/test-utils": "^2.4.11",
+    "@vue/vue3-jest": "^29.2.6",
     "eslint": "^8.0.0",
     "eslint-config-prettier": "^10.1.8",
     "eslint-plugin-vue": "^10.9.2",
+    "husky": "^9.1.7",
+    "jest": "^30.4.2",
+    "jest-environment-jsdom": "^30.4.1",
+    "lint-staged": "^17.0.7",
     "prettier": "^3.0.0",
+    "ts-jest": "^29.4.11",
     "typescript": "^6.0.3",
     "vite": "^5.0.0",
     "vue-tsc": "^3.3.5"
