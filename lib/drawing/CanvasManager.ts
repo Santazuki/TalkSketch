@@ -1,5 +1,5 @@
-import { HistoryManager } from './history';
-import type { DrawOptions } from '../types';
+import { HistoryManager } from './HistoryStack';
+import type { DrawOptions } from '@/lib/types';
 
 export class CanvasManager {
   private canvas: HTMLCanvasElement | null = null;
