@@ -1,5 +1,5 @@
-import { COLORS, SHAPES, ACTIONS, LINE_WIDTHS } from '../utils/constants';
-import type { Command, ColorInfo } from '../types';
+import { COLORS, SHAPES, ACTIONS, LINE_WIDTHS } from '@/lib/utils/constants';
+import type { Command, ColorInfo } from '@/lib/types';
 
 export class CommandParser {
   // 提取图形类型
