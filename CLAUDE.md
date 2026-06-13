@@ -267,6 +267,7 @@ Closes #123
    - 测试覆盖率目标: ≥ 80%
 
 2. **测试结构**
+
    ```typescript
    describe('ModuleName', () => {
      describe('methodName', () => {
@@ -500,11 +501,154 @@ npm run build       # 构建检查
 - 代码审查（Code Review）
 - 自动化检查（CI/CD）
 
-### 4. 文档同步更新
+### 4. 文档同步更新（强制规则）
 
-- 新功能添加文档
-- API 变更更新文档
-- 保持 README 和 CHANGELOG 最新
+**每次功能/修复必须同步更新文档并推送到远程**
+
+#### 文档更新清单
+
+每个 PR 合并后，必须立即执行以下步骤：
+
+1. **更新 CHANGELOG.md**
+
+   ```markdown
+   - 添加本次 PR 的记录
+   - 更新项目统计数据
+   - 记录重要的技术决策
+   ```
+
+2. **更新 README.md**（如果适用）
+
+   ```markdown
+   - 新增功能：更新功能列表
+   - API 变更：更新使用示例
+   - 依赖变更：更新依赖列表
+   - 配置变更：更新配置说明
+   ```
+
+3. **更新 DESIGN.md**（如果适用）
+
+   ```markdown
+   - 架构变更：更新架构图
+   - 模块变更：更新模块说明
+   - 技术选型变更：更新技术栈
+   ```
+
+4. **更新相关技术文档**
+   ```markdown
+   - API 文档
+   - 开发指南
+   - 部署文档
+   ```
+
+#### 文档同步流程（强制执行）
+
+```bash
+# 1. PR 合并后，立即更新文档
+git checkout main
+git pull origin main
+
+# 2. 更新相关文档
+vim CHANGELOG.md    # 添加 PR 记录
+vim README.md       # 更新功能说明（如需要）
+vim docs/DESIGN.md  # 更新设计文档（如需要）
+
+# 3. 提交文档更新
+git add CHANGELOG.md README.md docs/
+git commit -m "docs: 更新 PR #X 的相关文档
+
+- 更新 CHANGELOG.md：添加 PR #X 记录
+- 更新 README.md：添加新功能说明
+- 更新项目统计数据
+
+Co-Authored-By: Claude Opus 4.7 <noreply@anthropic.com>"
+
+# 4. 立即推送到远程（强制）
+git push origin main
+```
+
+#### 文档更新示例
+
+**场景 1：添加新功能**
+
+```bash
+# PR #10: feat: 添加三角形绘制功能
+# 合并后必须更新：
+
+# CHANGELOG.md
+### 2026-06-14 10:30 | 新功能：三角形绘制
+- PR #10: feat: 添加三角形绘制功能
+- 实现：支持"画一个三角形"指令
+- 测试：添加 5 个单元测试
+
+# README.md
+#### 🖌️ 基础绘图
+```
+
+"画一条线"
+"画一个圆"
+"画一个方块"
+"画一个三角形" ← 新增
+
+```
+
+# 然后推送
+git add . && git commit -m "docs: 更新三角形功能文档" && git push origin main
+```
+
+**场景 2：修复 Bug**
+
+```bash
+# PR #11: fix: 修复圆形绘制偏移问题
+# 合并后必须更新：
+
+# CHANGELOG.md
+### 2026-06-14 11:00 | Bug 修复
+- PR #11: fix: 修复圆形绘制偏移问题
+- 问题：圆心计算错误导致位置偏移
+- 修复：调整坐标计算逻辑
+
+# 然后推送
+git add . && git commit -m "docs: 记录 Bug 修复" && git push origin main
+```
+
+**场景 3：重构代码**
+
+```bash
+# PR #12: refactor: 重构绘图引擎
+# 合并后必须更新：
+
+# CHANGELOG.md + DESIGN.md
+- 更新架构图
+- 更新模块说明
+- 记录重构原因和影响
+
+# 然后推送
+git add . && git commit -m "docs: 更新重构文档" && git push origin main
+```
+
+#### 检查清单（每次 PR 合并后）
+
+- [ ] CHANGELOG.md 已更新
+- [ ] README.md 已更新（如需要）
+- [ ] DESIGN.md 已更新（如需要）
+- [ ] 项目统计已更新
+- [ ] 文档已推送到远程
+- [ ] GitHub 仓库可以看到最新文档
+
+#### 违反规则的后果
+
+**❌ 禁止的行为**：
+
+- PR 合并后不更新文档
+- 文档更新但不推送到远程
+- 多个 PR 合并后才批量更新文档
+
+**✅ 正确的做法**：
+
+- 每个 PR 合并后立即更新相关文档
+- 更新完成后立即推送到远程
+- 保持本地和远程文档同步
 
 ### 5. 持续集成
 
