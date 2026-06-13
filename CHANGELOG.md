@@ -385,3 +385,33 @@
 **最后更新**: 2026-06-13 19:23  
 **文档维护**: Santazuki  
 **项目状态**: ✅ 开发完成，等待视频录制
+
+## 2026-06-13 - Next.js 迁移开始
+
+### PR #12: Next.js 项目初始化 + 核心逻辑迁移
+
+- **时间**: 2026-06-13 20:00
+- **分支**: feat/nextjs-setup
+- **状态**: ✅ 已合并到 main
+- **改动**:
+  - 初始化 Next.js 14 + TypeScript + React 18
+  - 配置 App Router 架构
+  - 从 Vue 3 迁移核心逻辑（CommandParser, BasicDrawer, HistoryStack, constants, types）
+  - 配置开发工具链（ESLint, Prettier, Husky, lint-staged）
+  - 更新 DESIGN.md 为紧急48小时时间线
+- **原因**: 七牛云实训营强制要求 Next.js，必须在 2026-06-14 23:59 前完成
+
+### PR #13: 实现 Canvas 组件和本地语音识别
+
+- **时间**: 2026-06-13 21:00
+- **分支**: feat/canvas-voice
+- **状态**: 🔄 待合并
+- **改动**:
+  - 创建 CanvasArea 组件（800x600 画布）
+  - 创建 AudioRecorder 组件（Web Speech API）
+  - 集成 CommandParser 解析语音指令
+  - 实现基础绘图：圆形、矩形、直线
+  - 支持颜色、位置、尺寸参数
+  - 清空画布功能
+  - 完整的语音 → 解析 → 绘图流程
+- **测试**: 手动验证所有基础指令可用
