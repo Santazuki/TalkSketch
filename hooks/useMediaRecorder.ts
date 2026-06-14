@@ -5,8 +5,11 @@ import { useCallback, useRef, useState } from 'react';
 interface UseMediaRecorderReturn {
   startListening: () => Promise<void>;
   stopListening: () => void;
+  pauseListening: () => void;
+  resumeListening: () => void;
   isRecording: boolean;
   isSpeaking: boolean;
+  isPaused: boolean;
   recordingDuration: number;
   error: string | null;
   hasPermission: boolean | null;
@@ -20,6 +23,7 @@ const MAX_RECORD_DURATION = 30; // 最长录制 30 秒
 export function useMediaRecorder(): UseMediaRecorderReturn {
   const [isRecording, setIsRecording] = useState(false);
   const [isSpeaking, setIsSpeaking] = useState(false);
+  const [isPaused, setIsPaused] = useState(false);
   const [recordingDuration, setRecordingDuration] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [hasPermission, setHasPermission] = useState<boolean | null>(null);
@@ -32,6 +36,7 @@ export function useMediaRecorder(): UseMediaRecorderReturn {
   const silenceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const transcribedCbRef = useRef<((text: string) => void) | null>(null);
   const activeRef = useRef(true);
+  const isPausedRef = useRef(false);
 
   const clearTimers = useCallback(() => {
     if (timerRef.current) {
@@ -183,8 +188,8 @@ export function useMediaRecorder(): UseMediaRecorderReturn {
             }
           }
 
-          // 如果仍在活跃，重新启动录音（持续监听）
-          if (activeRef.current) {
+          // 如果仍在活跃且未暂停，重新启动录音（持续监听）
+          if (activeRef.current && !isPausedRef.current) {
             setTimeout(() => beginRecord(), 500);
           }
         };
@@ -226,11 +231,77 @@ export function useMediaRecorder(): UseMediaRecorderReturn {
     transcribedCbRef.current = cb;
   }, []);
 
+  const pauseListening = useCallback(() => {
+    isPausedRef.current = true;
+    setIsPaused(true);
+    if (mediaRecorderRef.current && mediaRecorderRef.current.state === 'recording') {
+      mediaRecorderRef.current.stop();
+    }
+    clearTimers();
+  }, [clearTimers]);
+
+  const resumeListening = useCallback(() => {
+    isPausedRef.current = false;
+    setIsPaused(false);
+    if (activeRef.current && streamRef.current) {
+      setTimeout(() => {
+        if (!activeRef.current || isPausedRef.current) return;
+        chunksRef.current = [];
+        const mimeType = MediaRecorder.isTypeSupported('audio/webm;codecs=opus')
+          ? 'audio/webm;codecs=opus'
+          : 'audio/webm';
+        const rec = new MediaRecorder(streamRef.current!, { mimeType });
+        mediaRecorderRef.current = rec;
+        rec.ondataavailable = (e: BlobEvent) => {
+          if (e.data.size > 0) chunksRef.current.push(e.data);
+        };
+        rec.onstop = async () => {
+          setIsRecording(false);
+          clearTimers();
+          if (!activeRef.current || isPausedRef.current) return;
+          if (chunksRef.current.length > 0) {
+            const blob = new Blob(chunksRef.current, { type: 'audio/webm' });
+            const dataUrl = await blobToWavDataUrl(blob);
+            try {
+              const res = await fetch('/api/transcribe', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ audio: dataUrl }),
+              });
+              const data = await res.json();
+              if (res.ok && data.code === 0 && data.text && transcribedCbRef.current)
+                transcribedCbRef.current(data.text);
+            } catch {
+              /* ignore */
+            }
+          }
+          if (activeRef.current && !isPausedRef.current)
+            setTimeout(() => {
+              if (!isPausedRef.current) resumeListening();
+            }, 500);
+        };
+        rec.start();
+        setIsRecording(true);
+        setRecordingDuration(0);
+        timerRef.current = setInterval(() => {
+          setRecordingDuration(prev => {
+            if (prev >= MAX_RECORD_DURATION - 1 && mediaRecorderRef.current?.state === 'recording')
+              mediaRecorderRef.current.stop();
+            return prev + 1;
+          });
+        }, 1000);
+      }, 300);
+    }
+  }, [clearTimers, blobToWavDataUrl]);
+
   return {
     startListening,
     stopListening,
+    pauseListening,
+    resumeListening,
     isRecording,
     isSpeaking,
+    isPaused,
     recordingDuration,
     error,
     hasPermission,

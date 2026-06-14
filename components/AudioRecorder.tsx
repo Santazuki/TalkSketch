@@ -23,8 +23,11 @@ export default function AudioRecorder({
   const {
     startListening,
     stopListening,
+    pauseListening,
+    resumeListening,
     isRecording,
     isSpeaking,
+    isPaused,
     recordingDuration,
     error,
     hasPermission,
@@ -33,16 +36,38 @@ export default function AudioRecorder({
   const [statusText, setStatusText] = useState('点击授权麦克风');
   const [active, setActive] = useState(false);
 
-  // 注册转录回调
+  const VOICE_STOP = ['结束录音', '停止录音', '暂停录音', '停止监听', '关闭麦克风', '别听了'];
+  const VOICE_START = ['开始录音', '继续录音', '恢复录音', '开始监听', '打开麦克风'];
+
+  // 注册转录回调 — 拦截语音控制指令
   useEffect(() => {
     onTranscribed(async (text: string) => {
+      // 检测语音控制指令
+      if (VOICE_STOP.some(kw => text.includes(kw))) {
+        pauseListening();
+        setStatusText('录音已暂停 — 说"开始录音"恢复');
+        return;
+      }
+      if (VOICE_START.some(kw => text.includes(kw))) {
+        resumeListening();
+        setStatusText('录音已恢复 — 持续监听中...');
+        return;
+      }
+      // 正常内容 → 传给 Agent
       onTranscribingStart();
-      // 模拟 ASR 完成（实际 ASR 已在 hook 中完成）
       onAsrComplete?.(null);
       onTranscript(text);
       onTranscribingEnd();
     });
-  }, [onTranscribed, onTranscript, onTranscribingStart, onTranscribingEnd, onAsrComplete]);
+  }, [
+    onTranscribed,
+    onTranscript,
+    onTranscribingStart,
+    onTranscribingEnd,
+    onAsrComplete,
+    pauseListening,
+    resumeListening,
+  ]);
 
   useEffect(() => {
     if (error) setStatusText(error);
@@ -52,16 +77,18 @@ export default function AudioRecorder({
   useEffect(() => {
     if (!active) {
       setStatusText(hasPermission === false ? '麦克风未授权' : '点击授权麦克风');
+    } else if (isPaused) {
+      setStatusText('录音已暂停');
+    } else if (disabled) {
+      setStatusText('AI 处理中...');
     } else if (isRecording && isSpeaking) {
       setStatusText('检测到语音...');
     } else if (isRecording && !isSpeaking) {
       setStatusText('正在聆听...');
-    } else if (disabled) {
-      setStatusText('AI 处理中...');
     } else {
       setStatusText('持续监听中...');
     }
-  }, [active, isRecording, isSpeaking, disabled, hasPermission]);
+  }, [active, isRecording, isSpeaking, isPaused, disabled, hasPermission]);
 
   const formatDuration = (s: number) =>
     `${Math.floor(s / 60)
