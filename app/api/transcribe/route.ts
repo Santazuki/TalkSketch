@@ -2,28 +2,17 @@ import { NextRequest, NextResponse } from 'next/server';
 
 export async function POST(request: NextRequest) {
   try {
-    const formData = await request.formData();
-    const audioFile = formData.get('audio') as File;
+    const { audio } = await request.json();
 
-    if (!audioFile) {
-      return NextResponse.json({ code: 400, message: '缺少音频文件' }, { status: 400 });
+    if (!audio || typeof audio !== 'string') {
+      return NextResponse.json({ code: 400, message: '缺少音频数据' }, { status: 400 });
     }
 
-    if (audioFile.size > 5 * 1024 * 1024) {
+    // 检查 body 大小（base64 字符串长度 ≈ 原始大小的 4/3）
+    if (audio.length > 7 * 1024 * 1024) {
       return NextResponse.json({ code: 400, message: '音频文件过大（最大5MB）' }, { status: 400 });
     }
 
-    // 模拟模式
-    if (process.env.MIMO_MOCK === 'true') {
-      await new Promise(resolve => setTimeout(resolve, 500));
-      return NextResponse.json({
-        code: 0,
-        message: 'success',
-        data: { text: '画一个红色的圆' },
-      });
-    }
-
-    // 真实 MIMO API 调用
     const apiKey = process.env.MIMO_API_KEY;
     const apiUrl = process.env.MIMO_API_URL;
 
@@ -31,8 +20,9 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ code: 401, message: 'MIMO API 未配置' }, { status: 401 });
     }
 
-    const audioBuffer = await audioFile.arrayBuffer();
-    const base64Audio = Buffer.from(audioBuffer).toString('base64');
+    // 从 Data URL 中提取纯 base64 字符串
+    // 格式: "data:audio/webm;base64,AAAA..."
+    const base64Data = audio.includes(',') ? audio.split(',')[1] : audio;
 
     const response = await fetch(`${apiUrl}/chat/completions`, {
       method: 'POST',
@@ -41,7 +31,7 @@ export async function POST(request: NextRequest) {
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({
-        model: 'mimo-v2.5',
+        model: 'mimo-v2.5-asr',
         messages: [
           {
             role: 'user',
@@ -53,7 +43,7 @@ export async function POST(request: NextRequest) {
               {
                 type: 'input_audio',
                 input_audio: {
-                  data: base64Audio,
+                  data: base64Data,
                   format: 'webm',
                 },
               },
@@ -66,9 +56,9 @@ export async function POST(request: NextRequest) {
 
     if (!response.ok) {
       const errorText = await response.text();
-      console.error('MIMO API error:', response.status, errorText);
+      console.error('MIMO ASR API error:', response.status, errorText);
       return NextResponse.json(
-        { code: 500, message: `识别失败: ${response.status}` },
+        { code: 500, message: `语音识别失败: ${response.status}` },
         { status: 500 }
       );
     }
@@ -76,11 +66,14 @@ export async function POST(request: NextRequest) {
     const result = await response.json();
     const text = result.choices?.[0]?.message?.content?.trim() || '';
 
+    if (!text) {
+      return NextResponse.json({ code: 500, message: '未能识别出文本，请重试' }, { status: 500 });
+    }
+
     return NextResponse.json({
       code: 0,
       message: 'success',
-      data: { text },
-      cost: { estimatedPrice: 0.04 },
+      text,
     });
   } catch (error) {
     console.error('Transcribe error:', error);
