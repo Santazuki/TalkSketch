@@ -180,11 +180,24 @@ export function useMediaRecorder(): UseMediaRecorderReturn {
                 body: JSON.stringify({ audio: dataUrl }),
               });
               const data = await res.json();
+              console.log('[useMediaRecorder] ASR response:', data);
               if (res.ok && data.code === 0 && data.text && transcribedCbRef.current) {
+                console.log('[useMediaRecorder] Calling transcribedCb with:', data.text);
                 transcribedCbRef.current(data.text);
+              } else {
+                console.log(
+                  '[useMediaRecorder] ASR skipped - res.ok:',
+                  res.ok,
+                  'code:',
+                  data.code,
+                  'text:',
+                  data.text,
+                  'cb:',
+                  !!transcribedCbRef.current
+                );
               }
-            } catch {
-              /* ASR 失败，静默 */
+            } catch (e) {
+              console.error('[useMediaRecorder] ASR error:', e);
             }
           }
 
@@ -269,10 +282,13 @@ export function useMediaRecorder(): UseMediaRecorderReturn {
                 body: JSON.stringify({ audio: dataUrl }),
               });
               const data = await res.json();
-              if (res.ok && data.code === 0 && data.text && transcribedCbRef.current)
+              console.log('[useMediaRecorder:resume] ASR response:', data);
+              if (res.ok && data.code === 0 && data.text && transcribedCbRef.current) {
+                console.log('[useMediaRecorder:resume] Calling transcribedCb with:', data.text);
                 transcribedCbRef.current(data.text);
-            } catch {
-              /* ignore */
+              }
+            } catch (e) {
+              console.error('[useMediaRecorder:resume] ASR error:', e);
             }
           }
           if (activeRef.current && !isPausedRef.current)

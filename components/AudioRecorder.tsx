@@ -36,19 +36,24 @@ export default function AudioRecorder({
   const [statusText, setStatusText] = useState('点击授权麦克风');
   const [active, setActive] = useState(false);
 
-  const VOICE_STOP = ['结束录音', '停止录音', '暂停录音', '停止监听', '关闭麦克风', '别听了'];
-  const VOICE_START = ['开始录音', '继续录音', '恢复录音', '开始监听', '打开麦克风'];
+  const VOICE_STOP = ['结束', '停止', '暂停', '关闭', '别听'];
+  const VOICE_START = ['开始', '继续', '恢复', '打开'];
 
   // 注册转录回调 — 拦截语音控制指令
   useEffect(() => {
     onTranscribed(async (text: string) => {
-      // 检测语音控制指令
-      if (VOICE_STOP.some(kw => text.includes(kw))) {
+      console.log('[VoiceControl] ASR text:', text);
+      // 检测语音控制指令（宽松匹配：包含"结束/停止"且文本较短）
+      const isStop = text.length <= 10 && VOICE_STOP.some(kw => text.includes(kw));
+      const isStart = text.length <= 10 && VOICE_START.some(kw => text.includes(kw));
+      if (isStop) {
+        console.log('[VoiceControl] PAUSE triggered');
         pauseListening();
         setStatusText('录音已暂停 — 说"开始录音"恢复');
         return;
       }
-      if (VOICE_START.some(kw => text.includes(kw))) {
+      if (isStart) {
+        console.log('[VoiceControl] RESUME triggered');
         resumeListening();
         setStatusText('录音已恢复 — 持续监听中...');
         return;
