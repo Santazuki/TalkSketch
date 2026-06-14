@@ -286,10 +286,157 @@ export default function Home() {
     // speak 由 executeCanvasWithHistory 统一处理
   };
 
+  // ========== 记忆恢复：从历史中查找匹配的 Mermaid 代码 ==========
+  const RECALL_KEYWORDS = [
+    '看看',
+    '回顾',
+    '刚才',
+    '之前',
+    '上一个',
+    '回忆',
+    '查看',
+    '显示',
+    '回到',
+    '最开始',
+    '最早',
+    '第一个',
+    '以前',
+    '上次',
+    '刚刚',
+  ];
+
+  const tryRecallFromHistory = useCallback(
+    (text: string): boolean => {
+      const hasRecall = RECALL_KEYWORDS.some(kw => text.includes(kw));
+      // 也检测数字编号："第1个""第一个图""第2张"
+      const numMatch = text.match(/第\s*(\d+|[一二三四五六七八九十])\s*([个张幅次])/);
+      if (!hasRecall && !numMatch) return false;
+
+      const history = historyRef.current.getFullHistory();
+      // 收集候选（有 Mermaid 代码的助手条目 + 关联用户消息）
+      const candidates: { entry: ConversationEntry; userText: string }[] = [];
+      for (let i = 0; i < history.length; i++) {
+        if (history[i].role === 'assistant' && history[i].mermaidCode) {
+          let userText = '';
+          for (let j = i - 1; j >= 0; j--) {
+            if (history[j].role === 'user') {
+              userText = history[j].content;
+              break;
+            }
+          }
+          candidates.push({ entry: history[i], userText });
+        }
+      }
+      if (candidates.length === 0) return false;
+
+      let targetIdx = -1;
+
+      // 数字编号优先："第2个" → candidates[1]
+      if (numMatch) {
+        const numStr = numMatch[1];
+        const numMap: Record<string, number> = {
+          一: 1,
+          二: 2,
+          三: 3,
+          四: 4,
+          五: 5,
+          六: 6,
+          七: 7,
+          八: 8,
+          九: 9,
+          十: 10,
+        };
+        const n = numMap[numStr] ?? parseInt(numStr, 10);
+        if (n >= 1 && n <= candidates.length) targetIdx = n - 1;
+      }
+
+      // 文字匹配作为备选
+      if (targetIdx < 0) {
+        // 提取查询关键词
+        const stopWords = [
+          ...RECALL_KEYWORDS,
+          '画的',
+          '那个',
+          '一个',
+          '的',
+          '一下',
+          '下',
+          '给我',
+          '帮我',
+          '图',
+        ];
+        let query = text;
+        stopWords.forEach(w => {
+          query = query.replace(w, '');
+        });
+        query = query.trim();
+
+        // "最开始/最早"→第一个，否则默认最近
+        targetIdx = text.includes('最开始') || text.includes('最早') ? 0 : candidates.length - 1;
+
+        if (query.length > 0) {
+          let bestScore = 0;
+          candidates.forEach((c, i) => {
+            const target = (c.entry.title || '') + ' ' + c.userText;
+            let score = 0;
+            for (const ch of query) {
+              if (target.includes(ch)) score++;
+            }
+            if (target.includes(query)) score += query.length * 3;
+            if ((c.entry.title || '').includes(query)) score += query.length * 5;
+            if (score > bestScore) {
+              bestScore = score;
+              targetIdx = i;
+            }
+          });
+        }
+      }
+
+      if (targetIdx < 0 || targetIdx >= candidates.length) return false;
+      const { entry } = candidates[targetIdx];
+
+      // 恢复图表（不重复写入历史——只记录一条查看记录）
+      setMermaidCode(entry.mermaidCode!);
+      setMermaidTitle(entry.title || '');
+      setRecordingState('rendered');
+      setIsAgentLoading(false);
+      setIsCanvasVisible(false);
+      setError(null);
+      speak(`已查看：${entry.title || `第${targetIdx + 1}个图表`}`);
+      // 只在历史中追加一条轻量查看记录，不重复复制代码
+      historyRef.current.addUserMessage(text);
+      historyRef.current.addAssistantResponse(
+        entry.mermaidCode!,
+        `↳ ${entry.title || `第${targetIdx + 1}个图表`}`
+      );
+      setHistoryEntries(historyRef.current.getFullHistory());
+      return true;
+    },
+    [speak]
+  );
+
+  /** 点击历史条目恢复 Mermaid */
+  const handleHistoryClick = useCallback(
+    (entry: ConversationEntry) => {
+      if (entry.role === 'assistant' && entry.mermaidCode) {
+        setMermaidCode(entry.mermaidCode);
+        setMermaidTitle(entry.title || '');
+        setRecordingState('rendered');
+        setError(null);
+        speak('已切换到该图表');
+      }
+    },
+    [speak]
+  );
+
   // ========== 核心流程: 收到识别文本 ==========
   const handleTranscript = useCallback(
     async (text: string) => {
       setTranscript(text);
+
+      // 记忆恢复预检：如果是"看看之前"类指令，直接从缓存取
+      if (tryRecallFromHistory(text)) return;
+
       setRecordingState('agent-thinking');
       setIsAgentLoading(true);
       setError(null);
@@ -522,16 +669,43 @@ export default function Home() {
                     {historyEntries.map((entry, i) => (
                       <div
                         key={i}
+                        onClick={() => handleHistoryClick(entry)}
                         className={`text-xs p-2 rounded-lg animate-fade-in ${
                           entry.role === 'user'
                             ? 'bg-surface-light/50 text-gray-300'
-                            : 'bg-neon-green/10 text-neon-green'
+                            : entry.mermaidCode
+                              ? 'bg-neon-green/10 text-neon-green cursor-pointer hover:bg-neon-green/20 transition-colors'
+                              : 'bg-neon-green/10 text-neon-green'
                         }`}
+                        title={
+                          entry.role === 'assistant' && entry.mermaidCode
+                            ? '点击查看此图表'
+                            : undefined
+                        }
                       >
                         <span className="font-medium opacity-70">
                           {entry.role === 'user' ? '你' : 'AI'}:
                         </span>{' '}
                         <span>{entry.content}</span>
+                        {(() => {
+                          if (entry.role !== 'assistant' || !entry.mermaidCode) return null;
+                          let num = 0;
+                          for (let k = 0; k <= i; k++) {
+                            if (
+                              historyEntries[k].role === 'assistant' &&
+                              historyEntries[k].mermaidCode
+                            )
+                              num++;
+                          }
+                          return (
+                            <span
+                              className="inline-flex items-center justify-center w-4 h-4 rounded-full bg-neon-green/30 text-neon-green text-[10px] font-bold ml-1"
+                              title={`图表 #${num}`}
+                            >
+                              {num}
+                            </span>
+                          );
+                        })()}
                       </div>
                     ))}
                   </div>
