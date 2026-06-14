@@ -112,4 +112,30 @@ export class CommandParser {
 
     return null;
   }
+
+  /** 拆分复合指令（如"画一个正方形，然后在右边加一个圆形"）为多个独立命令 */
+  parseAll(text: string): Command[] {
+    const commands: Command[] = [];
+
+    // 按常见分隔词拆分
+    const segments = text
+      .split(/[，,然后|再|接着|之后|并且|同时|还|还要]+/)
+      .map(s => s.trim())
+      .filter(s => s.length > 0);
+
+    for (const segment of segments) {
+      const cmd = this.parse(segment);
+      if (cmd) {
+        commands.push(cmd);
+      }
+    }
+
+    // 如果拆分后没匹配到任何命令，尝试整句解析
+    if (commands.length === 0) {
+      const cmd = this.parse(text);
+      if (cmd) commands.push(cmd);
+    }
+
+    return commands;
+  }
 }

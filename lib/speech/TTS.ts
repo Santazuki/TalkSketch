@@ -5,7 +5,8 @@ const STATUS_MESSAGES: Record<RecordingState, string> = {
   recording: '正在聆听',
   transcribing: '正在识别语音',
   'agent-thinking': '正在思考如何绘制',
-  rendering: '图表已生成',
+  rendering: '正在渲染图表',
+  rendered: '图表已生成',
   error: '出现错误，请重试',
 };
 
