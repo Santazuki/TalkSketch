@@ -1,19 +1,17 @@
 'use client';
 
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import mermaid from 'mermaid';
 import { RefreshCw, AlertCircle, Code2, FileChartColumn } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 
-// 初始化 mermaid 为深色主题
 let mermaidInitialized = false;
 
 function initMermaid() {
   if (mermaidInitialized) return;
   mermaidInitialized = true;
-
   mermaid.initialize({
     startOnLoad: false,
     theme: 'dark',
@@ -50,10 +48,10 @@ export default function MermaidRenderer({
   isLoading = false,
   onRetry,
 }: MermaidRendererProps) {
-  const containerRef = useRef<HTMLDivElement>(null);
   const uniqueId = useId().replace(/:/g, '');
   const [renderState, setRenderState] = useState<RenderState>('empty');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [svgContent, setSvgContent] = useState<string | null>(null);
 
   useEffect(() => {
     initMermaid();
@@ -62,38 +60,43 @@ export default function MermaidRenderer({
   useEffect(() => {
     if (isLoading) {
       setRenderState('loading');
+      setSvgContent(null);
       return;
     }
 
     if (!code || code === 'UNSUPPORTED' || code === 'FALLBACK_CANVAS') {
       setRenderState('empty');
       setErrorMessage(null);
+      setSvgContent(null);
       return;
     }
 
     setRenderState('rendering');
     setErrorMessage(null);
+    setSvgContent(null);
 
-    const renderDiagram = async () => {
-      if (!containerRef.current) return;
+    let cancelled = false;
+    const diagramId = `mermaid-${uniqueId}`;
 
-      const diagramId = `mermaid-${uniqueId}`;
-
-      try {
-        const { svg } = await mermaid.render(diagramId, code);
-        if (containerRef.current) {
-          containerRef.current.innerHTML = svg;
+    mermaid
+      .render(diagramId, code)
+      .then(({ svg }) => {
+        if (!cancelled) {
+          setSvgContent(svg);
           setRenderState('rendered');
         }
-      } catch (err: unknown) {
-        console.error('Mermaid render error:', err);
-        const msg = err instanceof Error ? err.message : '未知渲染错误';
-        setErrorMessage(msg);
-        setRenderState('error');
-      }
-    };
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) {
+          console.error('Mermaid render error:', err);
+          setErrorMessage(err instanceof Error ? err.message : '未知渲染错误');
+          setRenderState('error');
+        }
+      });
 
-    renderDiagram();
+    return () => {
+      cancelled = true;
+    };
   }, [code, isLoading, uniqueId]);
 
   // 空状态
@@ -111,7 +114,7 @@ export default function MermaidRenderer({
     );
   }
 
-  // 加载状态
+  // 加载 / 渲染中
   if (renderState === 'loading' || renderState === 'rendering') {
     return (
       <Card className="w-full min-h-[400px] border-surface-light bg-[#1a1a2e]">
@@ -129,15 +132,15 @@ export default function MermaidRenderer({
     );
   }
 
-  // 渲染成功
-  if (renderState === 'rendered') {
+  // 渲染成功 — 用 dangerouslySetInnerHTML 渲染 SVG
+  if (renderState === 'rendered' && svgContent) {
     return (
       <Card className="w-full min-h-[400px] border-surface-light bg-[#1a1a2e]">
         <CardContent className="p-6">
           {title && <h3 className="text-lg font-semibold text-neon-green mb-4">{title}</h3>}
           <div
-            ref={containerRef}
             className="mermaid-container w-full overflow-auto max-h-[600px] flex justify-center"
+            dangerouslySetInnerHTML={{ __html: svgContent }}
           />
         </CardContent>
       </Card>
