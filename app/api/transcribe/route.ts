@@ -44,10 +44,6 @@ export async function POST(request: NextRequest) {
             role: 'user',
             content: [
               {
-                type: 'text',
-                text: '请识别这段语音内容，只返回识别出的中文文本，不要添加任何其他内容。',
-              },
-              {
                 type: 'input_audio',
                 input_audio: {
                   data: cleanDataUrl,
