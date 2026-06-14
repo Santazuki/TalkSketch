@@ -43,19 +43,25 @@ export default function Home() {
   const parserRef = useRef<CommandParser>(new CommandParser());
   const canvasRef = useRef<CanvasAreaHandle>(null);
   const pendingCanvasCommandRef = useRef<string | null>(null);
+  const [canvasCommandSeq, setCanvasCommandSeq] = useState(0);
 
   // Canvas 挂载后才能执行绘图（ref 在 render 之前为 null）
+  // 用 seq 计数器触发，确保每次新指令都能执行（isCanvasVisible 不变时 useEffect 不触发）
   useEffect(() => {
-    if (isCanvasVisible && pendingCanvasCommandRef.current) {
-      const cmd = pendingCanvasCommandRef.current;
-      pendingCanvasCommandRef.current = null;
-      // 延迟一帧确保 Canvas DOM 已挂载
-      requestAnimationFrame(() => {
-        executeCanvasWithHistory(cmd);
-      });
+    if (canvasCommandSeq === 0) return; // 初始值跳过
+    if (!isCanvasVisible) {
+      setIsCanvasVisible(true);
+      // isCanvasVisible 变化后会再次触发本 effect
+      return;
     }
+    const cmd = pendingCanvasCommandRef.current;
+    if (!cmd) return;
+    pendingCanvasCommandRef.current = null;
+    requestAnimationFrame(() => {
+      executeCanvasWithHistory(cmd);
+    });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isCanvasVisible]);
+  }, [canvasCommandSeq, isCanvasVisible]);
 
   // TTS 静音状态
   const [isMuted, setIsMuted] = useState(false);
@@ -264,6 +270,7 @@ export default function Home() {
         setHistoryEntries(historyRef.current.getFullHistory());
         speak('使用基础绘图模式');
         setError(null);
+        setRecordingState('idle');
       } else {
         setError(
           'Agent 不可用且无法匹配基础绘图指令。请尝试说"画一个圆形"、"画一个方块"或"画一条线"'
@@ -280,9 +287,9 @@ export default function Home() {
   const handleFallbackToCanvas = useCallback((text: string) => {
     setRecordingState('error');
     setIsAgentLoading(false);
-    setIsCanvasVisible(true);
-    // 存入 ref，由 useEffect 在 Canvas DOM 挂载后执行
+    // 存入 ref + 递增序号，由 useEffect 在 Canvas DOM 挂载后执行
     pendingCanvasCommandRef.current = text;
+    setCanvasCommandSeq(n => n + 1);
   }, []);
 
   /** Agent 重试 */
