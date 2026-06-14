@@ -297,6 +297,12 @@ export default function Home() {
     '查看',
     '显示',
     '回到',
+    '最开始',
+    '最早',
+    '第一个',
+    '以前',
+    '上次',
+    '刚刚',
   ];
 
   const tryRecallFromHistory = useCallback(
@@ -304,26 +310,77 @@ export default function Home() {
       const hasRecall = RECALL_KEYWORDS.some(kw => text.includes(kw));
       if (!hasRecall) return false;
 
-      // 从后往前找最近一个包含 Mermaid 代码的助手消息
+      // 提取搜索关键词：去掉回忆指令词和虚词
+      const stopWords = [
+        ...RECALL_KEYWORDS,
+        '画的',
+        '那个',
+        '一个',
+        '的',
+        '一下',
+        '下',
+        '给我',
+        '帮我',
+      ];
+      let query = text;
+      stopWords.forEach(w => {
+        query = query.replace(w, '');
+      });
+      query = query.trim();
+
       const history = historyRef.current.getFullHistory();
-      for (let i = history.length - 1; i >= 0; i--) {
-        const entry = history[i];
-        if (entry.role === 'assistant' && entry.mermaidCode) {
-          setMermaidCode(entry.mermaidCode);
-          setMermaidTitle(entry.title || '');
-          setRecordingState('rendered');
-          setIsAgentLoading(false);
-          setIsCanvasVisible(false);
-          setError(null);
-          speak(entry.title || '已恢复之前的图表');
-          // 也记录到历史
-          historyRef.current.addUserMessage(text);
-          historyRef.current.addAssistantResponse(entry.mermaidCode, entry.title || '');
-          setHistoryEntries(historyRef.current.getFullHistory());
-          return true;
+      // 收集候选：有 Mermaid 代码的助手条目 + 关联的用户消息
+      const candidates: { entry: ConversationEntry; userText: string }[] = [];
+      for (let i = 0; i < history.length; i++) {
+        if (history[i].role === 'assistant' && history[i].mermaidCode) {
+          let userText = '';
+          for (let j = i - 1; j >= 0; j--) {
+            if (history[j].role === 'user') {
+              userText = history[j].content;
+              break;
+            }
+          }
+          candidates.push({ entry: history[i], userText });
         }
       }
-      return false;
+      if (candidates.length === 0) return false;
+
+      // "最开始/最早/第一个" → 取最早一个；否则默认取最近
+      let bestMatch =
+        text.includes('最开始') || text.includes('最早') || text.includes('第一个')
+          ? candidates[0]
+          : candidates[candidates.length - 1];
+
+      // 有关键词时做模糊匹配（标题 + 用户原文）
+      if (query.length > 0) {
+        let bestScore = 0;
+        for (const c of candidates) {
+          const target = (c.entry.title || '') + ' ' + c.userText;
+          let score = 0;
+          for (const ch of query) {
+            if (target.includes(ch)) score++;
+          }
+          if (target.includes(query)) score += query.length * 3;
+          if ((c.entry.title || '').includes(query)) score += query.length * 5;
+          if (score > bestScore) {
+            bestScore = score;
+            bestMatch = c;
+          }
+        }
+      }
+
+      const { entry } = bestMatch;
+      setMermaidCode(entry.mermaidCode!);
+      setMermaidTitle(entry.title || '');
+      setRecordingState('rendered');
+      setIsAgentLoading(false);
+      setIsCanvasVisible(false);
+      setError(null);
+      speak(entry.title || '已恢复之前的图表');
+      historyRef.current.addUserMessage(text);
+      historyRef.current.addAssistantResponse(entry.mermaidCode!, entry.title || '');
+      setHistoryEntries(historyRef.current.getFullHistory());
+      return true;
     },
     [speak]
   );
