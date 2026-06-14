@@ -197,6 +197,12 @@ export default function Home() {
       // TTS 播报识别结果
       speak(`您说的是：${text}`);
 
+      // 前端预检：基础绘图指令直接走 Canvas，不调用 Agent（节省 6-10s）
+      if (parserRef.current.parse(text)) {
+        handleFallbackToCanvas(text);
+        return;
+      }
+
       try {
         const history = historyRef.current.getRecentHistory();
         // 去掉刚添加的用户消息（因为 API 接收的是 history + 当前 text）
@@ -244,7 +250,7 @@ export default function Home() {
         setMermaidTitle(title);
         setRecordingState('rendered');
         setIsAgentLoading(false);
-        setIsCanvasVisible(false);
+        // 不再隐藏 Canvas — 保留用户之前的绘图内容
 
         // 添加助手响应到历史
         historyRef.current.addAssistantResponse(code, title);
