@@ -107,6 +107,7 @@ export async function POST(request: NextRequest) {
     }
 
     const result = await response.json();
+    const usage = result.usage || null;
     const choice = result.choices?.[0];
 
     if (!choice) {
@@ -131,6 +132,7 @@ export async function POST(request: NextRequest) {
             mermaidCode: 'UNSUPPORTED',
             title: '',
             error: 'not_supported',
+            usage,
           });
         }
 
@@ -140,6 +142,7 @@ export async function POST(request: NextRequest) {
             mermaidCode: 'FALLBACK_CANVAS',
             title: title || '基础绘图',
             error: 'fallback_canvas',
+            usage,
           });
         }
 
@@ -147,6 +150,7 @@ export async function POST(request: NextRequest) {
           code: 0,
           mermaidCode: code,
           title,
+          usage,
         });
       }
     }
@@ -159,6 +163,7 @@ export async function POST(request: NextRequest) {
         mermaidCode: 'FALLBACK_CANVAS',
         title: '基础绘图',
         error: 'fallback_canvas',
+        usage,
       });
     }
 
@@ -168,15 +173,17 @@ export async function POST(request: NextRequest) {
         mermaidCode: 'UNSUPPORTED',
         title: '',
         error: 'not_supported',
+        usage,
       });
     }
 
-    // 无 tool_calls 且无兜底标记 → 尝试作为 Mermaid 代码返回
+    // 无 tool_calls 且无兜底标记
     return NextResponse.json({
       code: 0,
       mermaidCode: 'UNSUPPORTED',
       title: '',
       error: 'not_supported',
+      usage,
     });
   } catch (error: unknown) {
     if (error instanceof Error && error.name === 'AbortError') {

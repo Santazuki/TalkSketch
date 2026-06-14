@@ -68,6 +68,7 @@ export async function POST(request: NextRequest) {
 
     const result = await response.json();
     const text = result.choices?.[0]?.message?.content?.trim() || '';
+    const usage = result.usage || null;
 
     if (!text) {
       return NextResponse.json({ code: 500, message: '未能识别出文本，请重试' }, { status: 500 });
@@ -77,6 +78,7 @@ export async function POST(request: NextRequest) {
       code: 0,
       message: 'success',
       text,
+      usage,
     });
   } catch (error) {
     console.error('Transcribe error:', error);

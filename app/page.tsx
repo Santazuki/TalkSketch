@@ -15,6 +15,7 @@ import { CommandParser } from '@/lib/parser/CommandParser';
 import { TTS } from '@/lib/speech/TTS';
 import type { RecordingState, CostBreakdown, ConversationEntry } from '@/lib/types';
 import { POSITIONS, SIZES } from '@/lib/utils/constants';
+import { calcCostFromUsage, calcTokensFromUsage } from '@/lib/utils/costCalculator';
 
 export default function Home() {
   // ========== 核心状态 ==========
@@ -32,6 +33,8 @@ export default function Home() {
   const [costBreakdown, setCostBreakdown] = useState<CostBreakdown>({
     asrCalls: 0,
     agentCalls: 0,
+    asrTokens: 0,
+    agentTokens: 0,
     asrCost: 0,
     agentCost: 0,
     total: 0,
@@ -317,12 +320,15 @@ export default function Home() {
           return;
         }
 
-        // 更新费用统计
+        // 更新费用统计（基于 API 返回的实际 token 消耗）
+        const agentTokens = calcTokensFromUsage(data.usage);
+        const agentCost = calcCostFromUsage(data.usage);
         setCostBreakdown(prev => ({
           ...prev,
           agentCalls: prev.agentCalls + 1,
-          agentCost: prev.agentCost + 0.05,
-          total: prev.total + 0.05,
+          agentTokens: prev.agentTokens + agentTokens,
+          agentCost: prev.agentCost + agentCost,
+          total: prev.total + agentCost,
         }));
 
         if (data.error === 'fallback_canvas') {
@@ -415,13 +421,16 @@ export default function Home() {
     // ASR 结束，等待 Agent 调用
   }, []);
 
-  // ========== 更新 ASR 费用（在 AudioRecorder 中记录） ==========
-  const recordAsrCall = useCallback(() => {
+  // ========== ASR 费用（基于 API 实际 token 消耗） ==========
+  const handleAsrComplete = useCallback((usage: Record<string, number> | null) => {
+    const tokens = calcTokensFromUsage(usage);
+    const cost = calcCostFromUsage(usage);
     setCostBreakdown(prev => ({
       ...prev,
       asrCalls: prev.asrCalls + 1,
-      asrCost: prev.asrCost + 0.04,
-      total: prev.total + 0.04,
+      asrTokens: prev.asrTokens + tokens,
+      asrCost: prev.asrCost + cost,
+      total: prev.total + cost,
     }));
   }, []);
 
@@ -480,6 +489,7 @@ export default function Home() {
                 onTranscript={handleTranscript}
                 onTranscribingStart={handleTranscribingStart}
                 onTranscribingEnd={handleTranscribingEnd}
+                onAsrComplete={handleAsrComplete}
                 disabled={recordingState === 'agent-thinking'}
               />
             </CardContent>

@@ -92,6 +92,8 @@ export type RecordingState =
 export interface CostBreakdown {
   asrCalls: number;
   agentCalls: number;
+  asrTokens: number;
+  agentTokens: number;
   asrCost: number;
   agentCost: number;
   total: number;

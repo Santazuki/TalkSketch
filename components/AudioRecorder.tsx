@@ -9,6 +9,7 @@ interface AudioRecorderProps {
   onTranscript: (text: string) => void;
   onTranscribingStart: () => void;
   onTranscribingEnd: () => void;
+  onAsrComplete?: (usage: Record<string, number> | null) => void;
   disabled?: boolean;
 }
 
@@ -16,6 +17,7 @@ export default function AudioRecorder({
   onTranscript,
   onTranscribingStart,
   onTranscribingEnd,
+  onAsrComplete,
   disabled = false,
 }: AudioRecorderProps) {
   const { startRecording, stopRecording, isRecording, recordingDuration, error, hasPermission } =
@@ -78,6 +80,7 @@ export default function AudioRecorder({
       const text: string = data.text;
       if (text) {
         setStatusText(`识别结果: ${text}`);
+        onAsrComplete?.(data.usage || null);
         onTranscript(text);
       } else {
         setStatusText('未能识别出文本，请重试');
@@ -87,7 +90,14 @@ export default function AudioRecorder({
     } finally {
       onTranscribingEnd();
     }
-  }, [isRecording, stopRecording, onTranscribingStart, onTranscribingEnd, onTranscript]);
+  }, [
+    isRecording,
+    stopRecording,
+    onTranscribingStart,
+    onTranscribingEnd,
+    onAsrComplete,
+    onTranscript,
+  ]);
 
   const handleClick = useCallback(() => {
     if (disabled) return;
