@@ -20,22 +20,16 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ code: 401, message: 'MIMO API 未配置' }, { status: 401 });
     }
 
-    // 确保 audio 是完整的 Data URL（防御性处理）
-    // 前端可能传入：data:audio/webm;codecs=opus;base64,xxx 或裸 base64 或 data:;base64,xxx
+    // 防御性处理：确保 audio 是完整的 audio/wav Data URL
     let cleanDataUrl: string;
     if (audio.startsWith('data:') && audio.includes(';base64,')) {
-      // 提取 base64 数据部分，重建干净的 Data URL
       const base64Part = audio.split(';base64,')[1];
-      cleanDataUrl = `data:audio/webm;base64,${base64Part}`;
+      cleanDataUrl = `data:audio/wav;base64,${base64Part}`;
     } else if (audio.startsWith('data:')) {
-      // 缺少 ;base64, → 当作完整的 data URL 直接使用
       cleanDataUrl = audio;
     } else {
-      // 裸 base64 → 补充前缀
-      cleanDataUrl = `data:audio/webm;base64,${audio}`;
+      cleanDataUrl = `data:audio/wav;base64,${audio}`;
     }
-
-    console.log('Sending to MIMO ASR, data URL prefix:', cleanDataUrl.substring(0, 60));
 
     const response = await fetch(`${apiUrl}/chat/completions`, {
       method: 'POST',
@@ -50,14 +44,10 @@ export async function POST(request: NextRequest) {
             role: 'user',
             content: [
               {
-                type: 'text',
-                text: '请识别这段语音内容，只返回识别出的中文文本，不要添加任何其他内容。',
-              },
-              {
                 type: 'input_audio',
                 input_audio: {
                   data: cleanDataUrl,
-                  format: 'webm',
+                  format: 'wav',
                 },
               },
             ],
