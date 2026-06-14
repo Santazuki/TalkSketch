@@ -83,52 +83,71 @@ export default function Home() {
   }, [isMuted]);
 
   // ========== Canvas 兜底绘制 ==========
-  const executeCanvasCommand = useCallback(
-    (text: string) => {
-      const canvas = canvasRef.current?.getCanvas();
-      if (!canvas) return;
-      const ctx = canvas.getContext('2d');
-      if (!ctx) return;
-
-      const command = parserRef.current.parse(text);
-      if (!command) {
-        setError('无法理解的指令，请尝试"画一个圆形"、"画一个方块"等');
-        return;
-      }
-
+  const executeCommandOnCanvas = useCallback(
+    (
+      command: { type: string; params?: Record<string, unknown> },
+      ctx: CanvasRenderingContext2D
+    ) => {
+      const p = command.params as
+        | {
+            position?: string;
+            size?: string;
+            color?: string | null;
+            colorName?: string | null;
+            width?: number;
+            widthName?: string;
+          }
+        | undefined;
       switch (command.type) {
         case 'drawCircle':
-          drawShape(ctx, command.params, 'circle');
+          drawShape(ctx, p, 'circle');
           break;
         case 'drawRectangle':
-          drawShape(ctx, command.params, 'rectangle');
+          drawShape(ctx, p, 'rectangle');
           break;
         case 'drawLine':
-          drawShape(ctx, command.params, 'line');
+          drawShape(ctx, p, 'line');
           break;
-        case 'setColor':
-          const color = command.params?.color || '#000000';
-          setCurrentColor(color);
-          speak(`颜色已设置为${command.params?.colorName || ''}`);
+        case 'setColor': {
+          const c = p?.color || '#000000';
+          setCurrentColor(c);
           setError(null);
           break;
-        case 'clear':
+        }
+        case 'clear': {
           ctx.clearRect(0, 0, 800, 600);
           ctx.fillStyle = '#ffffff';
           ctx.fillRect(0, 0, 800, 600);
-          speak('画布已清空');
           setError(null);
           break;
-        case 'undo':
-          // 简单撤销：不处理（由 CanvasManager 管理）
-          speak('撤销功能暂不可用');
-          setError(null);
-          break;
+        }
         default:
-          setError(`未知指令: ${command.type}`);
+          break;
       }
     },
-    [speak]
+    [setCurrentColor]
+  );
+
+  const executeCanvasCommands = useCallback(
+    (text: string): boolean => {
+      const canvas = canvasRef.current?.getCanvas();
+      if (!canvas) return false;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return false;
+
+      // 用 parseAll 支持复合指令拆分（如"画正方形，然后右边加圆形"）
+      const commands = parserRef.current.parseAll(text);
+      if (commands.length === 0) return false;
+
+      for (const cmd of commands) {
+        executeCommandOnCanvas(
+          { type: cmd.type, params: cmd.params as Record<string, unknown> | undefined },
+          ctx
+        );
+      }
+      return true;
+    },
+    [executeCommandOnCanvas]
   );
 
   /** 在 Canvas 上绘制图形 */
@@ -179,7 +198,7 @@ export default function Home() {
         break;
     }
 
-    speak(`已画${shape === 'circle' ? '圆形' : shape === 'rectangle' ? '矩形' : '线条'}`);
+    // speak 由 executeCanvasWithHistory 统一处理
   };
 
   // ========== 核心流程: 收到识别文本 ==========
@@ -196,12 +215,6 @@ export default function Home() {
 
       // TTS 播报识别结果
       speak(`您说的是：${text}`);
-
-      // 前端预检：基础绘图指令直接走 Canvas，不调用 Agent（节省 6-10s）
-      if (parserRef.current.parse(text)) {
-        handleFallbackToCanvas(text);
-        return;
-      }
 
       try {
         const history = historyRef.current.getRecentHistory();
@@ -269,24 +282,21 @@ export default function Home() {
   /** 执行 Canvas 绘制 + 历史记录（供 useEffect 延迟调用） */
   const executeCanvasWithHistory = useCallback(
     (text: string) => {
-      const command = parserRef.current.parse(text);
-      if (command) {
-        executeCanvasCommand(text);
+      const ok = executeCanvasCommands(text);
+      if (ok) {
         historyRef.current.addAssistantResponse('FALLBACK_CANVAS', '基础绘图模式');
         setHistoryEntries(historyRef.current.getFullHistory());
         speak('使用基础绘图模式');
         setError(null);
         setRecordingState('idle');
       } else {
-        setError(
-          'Agent 不可用且无法匹配基础绘图指令。请尝试说"画一个圆形"、"画一个方块"或"画一条线"'
-        );
+        setError('无法匹配基础绘图指令。请尝试说"画一个圆形"、"画一个方块"或"画一条线"');
         historyRef.current.addAssistantError('not_supported');
         setHistoryEntries(historyRef.current.getFullHistory());
         speak('抱歉，无法处理该指令');
       }
     },
-    [executeCanvasCommand, speak]
+    [executeCanvasCommands, speak]
   );
 
   /** 回退到 Canvas 规则引擎 */
