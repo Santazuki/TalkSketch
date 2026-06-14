@@ -3,13 +3,15 @@
 import type { CostBreakdown } from '@/lib/types';
 import { Card, CardContent } from '@/components/ui/card';
 import { Coins } from 'lucide-react';
+import { formatCost } from '@/lib/utils/costCalculator';
 
 interface CostIndicatorProps {
   costBreakdown: CostBreakdown;
 }
 
 export default function CostIndicator({ costBreakdown }: CostIndicatorProps) {
-  const { asrCalls, agentCalls, asrCost, agentCost, total } = costBreakdown;
+  const { asrCalls, agentCalls, asrTokens, agentTokens, asrCost, agentCost, total } = costBreakdown;
+  const totalTokens = asrTokens + agentTokens;
 
   return (
     <Card className="border-surface-light bg-[#1a1a2e]">
@@ -23,22 +25,30 @@ export default function CostIndicator({ costBreakdown }: CostIndicatorProps) {
           <div className="flex justify-between text-gray-400">
             <span>语音识别 (ASR)</span>
             <span>
-              {asrCalls} 次 · ¥{asrCost.toFixed(2)}
+              {asrCalls} 次 · {asrTokens.toLocaleString()} tokens
             </span>
           </div>
           <div className="flex justify-between text-gray-400">
             <span>Agent 推理</span>
             <span>
-              {agentCalls} 次 · ¥{agentCost.toFixed(2)}
+              {agentCalls} 次 · {agentTokens.toLocaleString()} tokens
             </span>
           </div>
-          <div className="border-t border-surface-light pt-1.5 flex justify-between text-neon-green font-medium">
-            <span>合计</span>
-            <span>¥{total.toFixed(2)}</span>
+          <div className="border-t border-surface-light pt-1.5 flex justify-between text-gray-400">
+            <span>Token 合计</span>
+            <span>{totalTokens.toLocaleString()}</span>
+          </div>
+          <div className="flex justify-between text-neon-green font-medium">
+            <span>预估费用</span>
+            <span>
+              {formatCost(total)} (ASR {formatCost(asrCost)} + Agent {formatCost(agentCost)})
+            </span>
           </div>
         </div>
 
-        <p className="text-xs text-gray-600">Token Plan 会员 · ASR ¥0.04/次 · Agent ¥0.05/次</p>
+        <p className="text-xs text-gray-600">
+          MIMO Token Plan · 1 RMB ≈ 1亿 Credits · 1 Token ≈ 2.5 Credits
+        </p>
       </CardContent>
     </Card>
   );

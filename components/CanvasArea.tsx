@@ -26,8 +26,11 @@ const CanvasArea = forwardRef<CanvasAreaHandle, CanvasAreaProps>(
       getContext: () => canvasRef.current?.getContext('2d') || null,
     }));
 
+    // 仅在首次挂载时填充白色背景
+    const didInit = useRef(false);
     useEffect(() => {
-      if (canvasRef.current) {
+      if (!didInit.current && canvasRef.current) {
+        didInit.current = true;
         const ctx = canvasRef.current.getContext('2d');
         if (ctx) {
           ctx.fillStyle = '#ffffff';

@@ -6,7 +6,9 @@ const SYSTEM_PROMPT = `你是一个 AI 语音绘图工具的智能 Agent。用�
 
 如果用户的指令包含修改已有的图表（例如"添加一个节点"），你需要基于对话历史中的上一次 Mermaid 代码进行修改，并输出新的完整代码。
 
-如果用户想要在画布上绘制简单几何图形（如"画一个圆"、"画一个方块"、"画一条线"、"清空画布"），你必须调用 render_mermaid 函数，让 code 为 "FALLBACK_CANVAS"。
+重要规则：
+- 如果用户的意图是绘制/操作基础几何图形（圆、矩形/正方形/方块、线条、颜色设置、清空画布），且不涉及流程图/时序图等结构化图表，则调用 render_mermaid 并让 code 为 "FALLBACK_CANVAS"。
+- 基础几何图形的典型表述包括但不限于："画一个圆"、"画一个方块"、"画一个正方形"、"画一条线"、"在左边画一个红色的圆"、"正方形右边添加一个圆形"、"把它变大"、"清空画布"、"撤销"。
 
 输出格式：你必须调用 render_mermaid 函数，其中 code 字段必须是完整的、可渲染的 Mermaid 代码。不要输出任何解释文字。
 
@@ -105,6 +107,7 @@ export async function POST(request: NextRequest) {
     }
 
     const result = await response.json();
+    const usage = result.usage || null;
     const choice = result.choices?.[0];
 
     if (!choice) {
@@ -129,6 +132,7 @@ export async function POST(request: NextRequest) {
             mermaidCode: 'UNSUPPORTED',
             title: '',
             error: 'not_supported',
+            usage,
           });
         }
 
@@ -138,6 +142,7 @@ export async function POST(request: NextRequest) {
             mermaidCode: 'FALLBACK_CANVAS',
             title: title || '基础绘图',
             error: 'fallback_canvas',
+            usage,
           });
         }
 
@@ -145,6 +150,7 @@ export async function POST(request: NextRequest) {
           code: 0,
           mermaidCode: code,
           title,
+          usage,
         });
       }
     }
@@ -157,6 +163,7 @@ export async function POST(request: NextRequest) {
         mermaidCode: 'FALLBACK_CANVAS',
         title: '基础绘图',
         error: 'fallback_canvas',
+        usage,
       });
     }
 
@@ -166,15 +173,17 @@ export async function POST(request: NextRequest) {
         mermaidCode: 'UNSUPPORTED',
         title: '',
         error: 'not_supported',
+        usage,
       });
     }
 
-    // 无 tool_calls 且无兜底标记 → 尝试作为 Mermaid 代码返回
+    // 无 tool_calls 且无兜底标记
     return NextResponse.json({
       code: 0,
       mermaidCode: 'UNSUPPORTED',
       title: '',
       error: 'not_supported',
+      usage,
     });
   } catch (error: unknown) {
     if (error instanceof Error && error.name === 'AbortError') {

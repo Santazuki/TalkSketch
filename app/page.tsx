@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Volume2, VolumeX, Sparkles, MessageSquare } from 'lucide-react';
 import AudioRecorder from '@/components/AudioRecorder';
 import MermaidRenderer from '@/components/MermaidRenderer';
@@ -15,6 +15,7 @@ import { CommandParser } from '@/lib/parser/CommandParser';
 import { TTS } from '@/lib/speech/TTS';
 import type { RecordingState, CostBreakdown, ConversationEntry } from '@/lib/types';
 import { POSITIONS, SIZES } from '@/lib/utils/constants';
+import { calcCostFromUsage, calcTokensFromUsage } from '@/lib/utils/costCalculator';
 
 export default function Home() {
   // ========== 核心状态 ==========
@@ -32,6 +33,8 @@ export default function Home() {
   const [costBreakdown, setCostBreakdown] = useState<CostBreakdown>({
     asrCalls: 0,
     agentCalls: 0,
+    asrTokens: 0,
+    agentTokens: 0,
     asrCost: 0,
     agentCost: 0,
     total: 0,
@@ -42,6 +45,108 @@ export default function Home() {
   const ttsRef = useRef<TTS>(new TTS());
   const parserRef = useRef<CommandParser>(new CommandParser());
   const canvasRef = useRef<CanvasAreaHandle>(null);
+  const pendingCanvasCommandRef = useRef<string | null>(null);
+  const [canvasCommandSeq, setCanvasCommandSeq] = useState(0);
+
+  const LS_KEYS = {
+    mermaidCode: 'talksketch-mermaid-code',
+    mermaidTitle: 'talksketch-mermaid-title',
+    canvasImage: 'talksketch-canvas-image',
+    canvasVisible: 'talksketch-canvas-visible',
+    costBreakdown: 'talksketch-cost',
+  } as const;
+
+  // 页面加载时从 localStorage 恢复状态
+  useEffect(() => {
+    // 恢复对话历史
+    const hasHistory = historyRef.current.load();
+    if (hasHistory) {
+      setHistoryEntries(historyRef.current.getFullHistory());
+    }
+
+    // 恢复 Mermaid
+    const savedCode = localStorage.getItem(LS_KEYS.mermaidCode);
+    const savedTitle = localStorage.getItem(LS_KEYS.mermaidTitle);
+    if (savedCode) {
+      setMermaidCode(savedCode);
+      setMermaidTitle(savedTitle || '');
+      setRecordingState('rendered');
+    }
+
+    // 恢复 Canvas
+    const savedCanvas = localStorage.getItem(LS_KEYS.canvasImage);
+    const savedVisible = localStorage.getItem(LS_KEYS.canvasVisible);
+    if (savedVisible === 'true') {
+      setIsCanvasVisible(true);
+      if (savedCanvas) {
+        pendingCanvasRestoreRef.current = savedCanvas;
+        setCanvasCommandSeq(1); // 触发 useEffect 来恢复 canvas
+      }
+    }
+
+    // 恢复费用
+    const savedCost = localStorage.getItem(LS_KEYS.costBreakdown);
+    if (savedCost) {
+      try {
+        setCostBreakdown(JSON.parse(savedCost));
+      } catch {
+        /* ignore */
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const pendingCanvasRestoreRef = useRef<string | null>(null);
+
+  // Canvas 挂载后执行绘图 / 恢复已保存图像
+  useEffect(() => {
+    if (canvasCommandSeq === 0) return;
+
+    // 恢复模式：从 localStorage 加载已保存的 canvas 图像
+    if (pendingCanvasRestoreRef.current) {
+      const img = new Image();
+      img.onload = () => {
+        const canvas = canvasRef.current?.getCanvas();
+        if (canvas) {
+          const ctx = canvas.getContext('2d');
+          if (ctx) ctx.drawImage(img, 0, 0);
+        }
+      };
+      img.src = pendingCanvasRestoreRef.current;
+      pendingCanvasRestoreRef.current = null;
+      return;
+    }
+
+    if (!isCanvasVisible) {
+      setIsCanvasVisible(true);
+      return;
+    }
+    const cmd = pendingCanvasCommandRef.current;
+    if (!cmd) return;
+    pendingCanvasCommandRef.current = null;
+    requestAnimationFrame(() => {
+      executeCanvasWithHistory(cmd);
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [canvasCommandSeq, isCanvasVisible]);
+
+  // 持久化 Mermaid 代码
+  useEffect(() => {
+    if (mermaidCode && mermaidCode !== 'UNSUPPORTED' && mermaidCode !== 'FALLBACK_CANVAS') {
+      localStorage.setItem(LS_KEYS.mermaidCode, mermaidCode);
+      localStorage.setItem(LS_KEYS.mermaidTitle, mermaidTitle);
+    }
+  }, [mermaidCode, mermaidTitle]);
+
+  // 持久化费用
+  useEffect(() => {
+    localStorage.setItem(LS_KEYS.costBreakdown, JSON.stringify(costBreakdown));
+  }, [costBreakdown]);
+
+  // 持久化 Canvas 可见性
+  useEffect(() => {
+    localStorage.setItem(LS_KEYS.canvasVisible, String(isCanvasVisible));
+  }, [isCanvasVisible]);
 
   // TTS 静音状态
   const [isMuted, setIsMuted] = useState(false);
@@ -63,52 +168,71 @@ export default function Home() {
   }, [isMuted]);
 
   // ========== Canvas 兜底绘制 ==========
-  const executeCanvasCommand = useCallback(
-    (text: string) => {
-      const canvas = canvasRef.current?.getCanvas();
-      if (!canvas) return;
-      const ctx = canvas.getContext('2d');
-      if (!ctx) return;
-
-      const command = parserRef.current.parse(text);
-      if (!command) {
-        setError('无法理解的指令，请尝试"画一个圆形"、"画一个方块"等');
-        return;
-      }
-
+  const executeCommandOnCanvas = useCallback(
+    (
+      command: { type: string; params?: Record<string, unknown> },
+      ctx: CanvasRenderingContext2D
+    ) => {
+      const p = command.params as
+        | {
+            position?: string;
+            size?: string;
+            color?: string | null;
+            colorName?: string | null;
+            width?: number;
+            widthName?: string;
+          }
+        | undefined;
       switch (command.type) {
         case 'drawCircle':
-          drawShape(ctx, command.params, 'circle');
+          drawShape(ctx, p, 'circle');
           break;
         case 'drawRectangle':
-          drawShape(ctx, command.params, 'rectangle');
+          drawShape(ctx, p, 'rectangle');
           break;
         case 'drawLine':
-          drawShape(ctx, command.params, 'line');
+          drawShape(ctx, p, 'line');
           break;
-        case 'setColor':
-          const color = command.params?.color || '#000000';
-          setCurrentColor(color);
-          speak(`颜色已设置为${command.params?.colorName || ''}`);
+        case 'setColor': {
+          const c = p?.color || '#000000';
+          setCurrentColor(c);
           setError(null);
           break;
-        case 'clear':
+        }
+        case 'clear': {
           ctx.clearRect(0, 0, 800, 600);
           ctx.fillStyle = '#ffffff';
           ctx.fillRect(0, 0, 800, 600);
-          speak('画布已清空');
           setError(null);
           break;
-        case 'undo':
-          // 简单撤销：不处理（由 CanvasManager 管理）
-          speak('撤销功能暂不可用');
-          setError(null);
-          break;
+        }
         default:
-          setError(`未知指令: ${command.type}`);
+          break;
       }
     },
-    [speak]
+    [setCurrentColor]
+  );
+
+  const executeCanvasCommands = useCallback(
+    (text: string): boolean => {
+      const canvas = canvasRef.current?.getCanvas();
+      if (!canvas) return false;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return false;
+
+      // 用 parseAll 支持复合指令拆分（如"画正方形，然后右边加圆形"）
+      const commands = parserRef.current.parseAll(text);
+      if (commands.length === 0) return false;
+
+      for (const cmd of commands) {
+        executeCommandOnCanvas(
+          { type: cmd.type, params: cmd.params as Record<string, unknown> | undefined },
+          ctx
+        );
+      }
+      return true;
+    },
+    [executeCommandOnCanvas]
   );
 
   /** 在 Canvas 上绘制图形 */
@@ -159,7 +283,7 @@ export default function Home() {
         break;
     }
 
-    speak(`已画${shape === 'circle' ? '圆形' : shape === 'rectangle' ? '矩形' : '线条'}`);
+    // speak 由 executeCanvasWithHistory 统一处理
   };
 
   // ========== 核心流程: 收到识别文本 ==========
@@ -196,12 +320,15 @@ export default function Home() {
           return;
         }
 
-        // 更新费用统计
+        // 更新费用统计（基于 API 返回的实际 token 消耗）
+        const agentTokens = calcTokensFromUsage(data.usage);
+        const agentCost = calcCostFromUsage(data.usage);
         setCostBreakdown(prev => ({
           ...prev,
           agentCalls: prev.agentCalls + 1,
-          agentCost: prev.agentCost + 0.05,
-          total: prev.total + 0.05,
+          agentTokens: prev.agentTokens + agentTokens,
+          agentCost: prev.agentCost + agentCost,
+          total: prev.total + agentCost,
         }));
 
         if (data.error === 'fallback_canvas') {
@@ -224,7 +351,7 @@ export default function Home() {
         setMermaidTitle(title);
         setRecordingState('rendered');
         setIsAgentLoading(false);
-        setIsCanvasVisible(false);
+        // 不再隐藏 Canvas — 保留用户之前的绘图内容
 
         // 添加助手响应到历史
         historyRef.current.addAssistantResponse(code, title);
@@ -240,32 +367,42 @@ export default function Home() {
     [speak]
   );
 
-  /** 回退到 Canvas 规则引擎 */
-  const handleFallbackToCanvas = useCallback(
+  /** 执行 Canvas 绘制 + 历史记录（供 useEffect 延迟调用） */
+  const executeCanvasWithHistory = useCallback(
     (text: string) => {
-      setRecordingState('error');
-      setIsAgentLoading(false);
-      setIsCanvasVisible(true);
+      const ok = executeCanvasCommands(text);
+      if (ok) {
+        // 保存 Canvas 到 localStorage
+        try {
+          const dataUrl = canvasRef.current?.getCanvas()?.toDataURL('image/png');
+          if (dataUrl) localStorage.setItem(LS_KEYS.canvasImage, dataUrl);
+        } catch {
+          /* ignore */
+        }
 
-      // 尝试用规则引擎解析
-      const command = parserRef.current.parse(text);
-      if (command) {
-        executeCanvasCommand(text);
         historyRef.current.addAssistantResponse('FALLBACK_CANVAS', '基础绘图模式');
         setHistoryEntries(historyRef.current.getFullHistory());
         speak('使用基础绘图模式');
         setError(null);
+        setRecordingState('idle');
       } else {
-        setError(
-          'Agent 不可用且无法匹配基础绘图指令。请尝试说"画一个圆形"、"画一个方块"或"画一条线"'
-        );
+        setError('无法匹配基础绘图指令。请尝试说"画一个圆形"、"画一个方块"或"画一条线"');
         historyRef.current.addAssistantError('not_supported');
         setHistoryEntries(historyRef.current.getFullHistory());
         speak('抱歉，无法处理该指令');
       }
     },
-    [executeCanvasCommand, speak]
+    [executeCanvasCommands, speak]
   );
+
+  /** 回退到 Canvas 规则引擎 */
+  const handleFallbackToCanvas = useCallback((text: string) => {
+    setRecordingState('error');
+    setIsAgentLoading(false);
+    // 存入 ref + 递增序号，由 useEffect 在 Canvas DOM 挂载后执行
+    pendingCanvasCommandRef.current = text;
+    setCanvasCommandSeq(n => n + 1);
+  }, []);
 
   /** Agent 重试 */
   const handleRetry = useCallback(() => {
@@ -284,13 +421,16 @@ export default function Home() {
     // ASR 结束，等待 Agent 调用
   }, []);
 
-  // ========== 更新 ASR 费用（在 AudioRecorder 中记录） ==========
-  const recordAsrCall = useCallback(() => {
+  // ========== ASR 费用（基于 API 实际 token 消耗） ==========
+  const handleAsrComplete = useCallback((usage: Record<string, number> | null) => {
+    const tokens = calcTokensFromUsage(usage);
+    const cost = calcCostFromUsage(usage);
     setCostBreakdown(prev => ({
       ...prev,
       asrCalls: prev.asrCalls + 1,
-      asrCost: prev.asrCost + 0.04,
-      total: prev.total + 0.04,
+      asrTokens: prev.asrTokens + tokens,
+      asrCost: prev.asrCost + cost,
+      total: prev.total + cost,
     }));
   }, []);
 
@@ -349,6 +489,7 @@ export default function Home() {
                 onTranscript={handleTranscript}
                 onTranscribingStart={handleTranscribingStart}
                 onTranscribingEnd={handleTranscribingEnd}
+                onAsrComplete={handleAsrComplete}
                 disabled={recordingState === 'agent-thinking'}
               />
             </CardContent>
