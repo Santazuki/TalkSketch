@@ -20,10 +20,8 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ code: 401, message: 'MIMO API 未配置' }, { status: 401 });
     }
 
-    // 从 Data URL 中提取纯 base64 字符串
+    // 直接传入完整的 Data URL（API 要求带 mime type 前缀）
     // 格式: "data:audio/webm;base64,AAAA..."
-    const base64Data = audio.includes(',') ? audio.split(',')[1] : audio;
-
     const response = await fetch(`${apiUrl}/chat/completions`, {
       method: 'POST',
       headers: {
@@ -43,7 +41,7 @@ export async function POST(request: NextRequest) {
               {
                 type: 'input_audio',
                 input_audio: {
-                  data: base64Data,
+                  data: audio,
                   format: 'webm',
                 },
               },
