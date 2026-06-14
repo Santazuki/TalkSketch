@@ -73,12 +73,20 @@ export function useMediaRecorder(): UseMediaRecorderReturn {
         setIsRecording(false);
         clearTimer();
 
-        const blob = new Blob(chunksRef.current, { type: mimeType });
+        const blob = new Blob(chunksRef.current, { type: 'audio/webm' });
         const reader = new FileReader();
         reader.onloadend = () => {
-          const base64 = reader.result as string;
+          const dataUrl = reader.result as string;
           if (resolveRef.current) {
-            resolveRef.current(base64);
+            // 确保是标准的 data:audio/webm;base64,... 格式
+            // （修复 audio/webm;codecs=opus 导致 data URL 中含额外分号的问题）
+            if (dataUrl && dataUrl.includes(';base64,')) {
+              const rawBase64 = dataUrl.split(';base64,')[1];
+              const cleanDataUrl = `data:audio/webm;base64,${rawBase64}`;
+              resolveRef.current(cleanDataUrl);
+            } else {
+              resolveRef.current(dataUrl);
+            }
             resolveRef.current = null;
           }
         };
