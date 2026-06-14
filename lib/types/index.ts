@@ -84,6 +84,7 @@ export type RecordingState =
   | 'transcribing'
   | 'agent-thinking'
   | 'rendering'
+  | 'rendered'
   | 'error';
 
 // ========== 费用类型 ==========
