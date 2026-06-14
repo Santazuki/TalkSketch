@@ -1,14 +1,15 @@
 'use client';
 
 import { useCallback, useRef, useState } from 'react';
+import { webmBlobToWavDataUrl } from '@/lib/utils/audioToWav';
 
 interface UseMediaRecorderReturn {
   startRecording: () => Promise<void>;
-  stopRecording: () => Promise<string>; // 返回 base64 Data URL
+  stopRecording: () => Promise<string>; // 返回 data:audio/wav;base64,...
   isRecording: boolean;
   recordingDuration: number;
   error: string | null;
-  hasPermission: boolean | null; // null=未检查, true=已授权, false=已拒绝
+  hasPermission: boolean | null;
 }
 
 export function useMediaRecorder(): UseMediaRecorderReturn {
@@ -21,7 +22,7 @@ export function useMediaRecorder(): UseMediaRecorderReturn {
   const chunksRef = useRef<Blob[]>([]);
   const streamRef = useRef<MediaStream | null>(null);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
-  const resolveRef = useRef<((base64: string) => void) | null>(null);
+  const resolveRef = useRef<((dataUrl: string) => void) | null>(null);
 
   const clearTimer = useCallback(() => {
     if (timerRef.current) {
@@ -41,7 +42,6 @@ export function useMediaRecorder(): UseMediaRecorderReturn {
     setError(null);
     chunksRef.current = [];
 
-    // 检查浏览器支持
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
       setError('浏览器不支持录音功能，请使用 Chrome 或 Edge');
       setHasPermission(false);
@@ -53,12 +53,10 @@ export function useMediaRecorder(): UseMediaRecorderReturn {
       streamRef.current = stream;
       setHasPermission(true);
 
-      // 选择支持的 MIME 类型
+      // 浏览器只支持 WebM 格式录制
       const mimeType = MediaRecorder.isTypeSupported('audio/webm;codecs=opus')
         ? 'audio/webm;codecs=opus'
-        : MediaRecorder.isTypeSupported('audio/webm')
-          ? 'audio/webm'
-          : 'audio/wav';
+        : 'audio/webm';
 
       const recorder = new MediaRecorder(stream, { mimeType });
       mediaRecorderRef.current = recorder;
@@ -69,28 +67,34 @@ export function useMediaRecorder(): UseMediaRecorderReturn {
         }
       };
 
-      recorder.onstop = () => {
+      recorder.onstop = async () => {
         setIsRecording(false);
         clearTimer();
 
-        const blob = new Blob(chunksRef.current, { type: 'audio/webm' });
-        const reader = new FileReader();
-        reader.onloadend = () => {
-          const dataUrl = reader.result as string;
+        if (chunksRef.current.length === 0) {
+          stopMediaTracks();
           if (resolveRef.current) {
-            // 确保是标准的 data:audio/webm;base64,... 格式
-            // （修复 audio/webm;codecs=opus 导致 data URL 中含额外分号的问题）
-            if (dataUrl && dataUrl.includes(';base64,')) {
-              const rawBase64 = dataUrl.split(';base64,')[1];
-              const cleanDataUrl = `data:audio/webm;base64,${rawBase64}`;
-              resolveRef.current(cleanDataUrl);
-            } else {
-              resolveRef.current(dataUrl);
-            }
+            resolveRef.current('');
             resolveRef.current = null;
           }
-        };
-        reader.readAsDataURL(blob);
+          return;
+        }
+
+        // WebM blob → 解码 → 编码为 WAV → Base64 Data URL
+        const webmBlob = new Blob(chunksRef.current, { type: 'audio/webm' });
+        try {
+          const wavDataUrl = await webmBlobToWavDataUrl(webmBlob);
+          if (resolveRef.current) {
+            resolveRef.current(wavDataUrl);
+            resolveRef.current = null;
+          }
+        } catch (convErr) {
+          console.error('WebM→WAV 转码失败:', convErr);
+          if (resolveRef.current) {
+            resolveRef.current('');
+            resolveRef.current = null;
+          }
+        }
         stopMediaTracks();
       };
 
@@ -105,7 +109,6 @@ export function useMediaRecorder(): UseMediaRecorderReturn {
       setIsRecording(true);
       setRecordingDuration(0);
 
-      // 启动计时器
       timerRef.current = setInterval(() => {
         setRecordingDuration(prev => prev + 1);
       }, 1000);
@@ -127,7 +130,6 @@ export function useMediaRecorder(): UseMediaRecorderReturn {
         mediaRecorderRef.current.stop();
         clearTimer();
       } else {
-        // 没有在录音，立即 resolve 空字符串
         resolve('');
       }
     });
