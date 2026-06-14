@@ -222,7 +222,7 @@ export default function Home() {
 
         setMermaidCode(code);
         setMermaidTitle(title);
-        setRecordingState('rendering');
+        setRecordingState('rendered');
         setIsAgentLoading(false);
         setIsCanvasVisible(false);
 

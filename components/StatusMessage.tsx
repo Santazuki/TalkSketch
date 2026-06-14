@@ -50,6 +50,11 @@ const stateConfig: Record<
     icon: <Loader2 className="w-3.5 h-3.5 animate-spin" />,
     variant: 'default',
   },
+  rendered: {
+    label: '已完成',
+    icon: <CheckCircle2 className="w-3.5 h-3.5" />,
+    variant: 'default',
+  },
   error: {
     label: '错误',
     icon: <AlertTriangle className="w-3.5 h-3.5" />,
@@ -83,7 +88,7 @@ export default function StatusMessage({ state, transcript, title, error }: Statu
         )}
 
         {/* 图表标题 */}
-        {title && state === 'rendering' && (
+        {title && (state === 'rendered' || state === 'rendering') && (
           <div className="animate-fade-in">
             <p className="text-xs text-gray-500 mb-1">图表标题</p>
             <p className="text-sm text-neon-green font-medium">{title}</p>
