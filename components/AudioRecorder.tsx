@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { Mic, Square } from 'lucide-react';
+import { Mic, MicOff, Volume2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useMediaRecorder } from '@/hooks/useMediaRecorder';
 
@@ -20,122 +20,141 @@ export default function AudioRecorder({
   onAsrComplete,
   disabled = false,
 }: AudioRecorderProps) {
-  const { startRecording, stopRecording, isRecording, recordingDuration, error, hasPermission } =
-    useMediaRecorder();
-  const [statusText, setStatusText] = useState('点击按钮开始录音');
+  const {
+    startListening,
+    stopListening,
+    pauseListening,
+    resumeListening,
+    isRecording,
+    isSpeaking,
+    isPaused,
+    recordingDuration,
+    error,
+    hasPermission,
+    onTranscribed,
+  } = useMediaRecorder();
+  const [statusText, setStatusText] = useState('正在请求麦克风...');
+  const [active, setActive] = useState(false);
 
   useEffect(() => {
-    if (error) {
-      setStatusText(error);
-    }
-  }, [error]);
+    setActive(true);
+    startListening();
+  }, []);
 
-  const formatDuration = (seconds: number): string => {
-    const m = Math.floor(seconds / 60);
-    const s = seconds % 60;
-    return `${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`;
-  };
+  const VOICE_STOP = ['结束', '停止', '暂停', '关闭', '别听'];
+  const VOICE_START = ['开始', '继续', '恢复', '打开'];
 
-  // 自动在 30 秒时停止
+  // 注册转录回调 — 拦截语音控制指令
   useEffect(() => {
-    if (recordingDuration >= 30 && isRecording) {
-      handleStopRecording();
-    }
-  }, [recordingDuration, isRecording]);
-
-  const handleStartRecording = useCallback(async () => {
-    setStatusText('准备录音...');
-    await startRecording();
-    setStatusText('正在聆听...');
-  }, [startRecording]);
-
-  const handleStopRecording = useCallback(async () => {
-    if (!isRecording) return;
-
-    setStatusText('正在识别语音...');
-    onTranscribingStart();
-
-    const base64Audio = await stopRecording();
-    if (!base64Audio) {
-      setStatusText('录音数据为空，请重试');
-      onTranscribingEnd();
-      return;
-    }
-
-    try {
-      const res = await fetch('/api/transcribe', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ audio: base64Audio }),
-      });
-
-      const data = await res.json();
-
-      if (!res.ok || data.code !== 0) {
-        setStatusText(data.message || '语音识别失败');
-        onTranscribingEnd();
+    onTranscribed(async (text: string) => {
+      console.log('[VoiceControl] ASR text:', text);
+      // 检测语音控制指令（宽松匹配：包含"结束/停止"且文本较短）
+      const isStop = text.length <= 10 && VOICE_STOP.some(kw => text.includes(kw));
+      const isStart = text.length <= 10 && VOICE_START.some(kw => text.includes(kw));
+      if (isStop) {
+        console.log('[VoiceControl] PAUSE triggered');
+        pauseListening();
+        setStatusText('录音已暂停 — 说"开始录音"恢复');
         return;
       }
-
-      const text: string = data.text;
-      if (text) {
-        setStatusText(`识别结果: ${text}`);
-        onAsrComplete?.(data.usage || null);
-        onTranscript(text);
-      } else {
-        setStatusText('未能识别出文本，请重试');
+      if (isStart) {
+        console.log('[VoiceControl] RESUME triggered');
+        resumeListening();
+        setStatusText('录音已恢复 — 持续监听中...');
+        return;
       }
-    } catch {
-      setStatusText('网络错误，请检查网络连接');
-    } finally {
+      // 正常内容 → 传给 Agent
+      onTranscribingStart();
+      onAsrComplete?.(null);
+      onTranscript(text);
       onTranscribingEnd();
-    }
+    });
   }, [
-    isRecording,
-    stopRecording,
+    onTranscribed,
+    onTranscript,
     onTranscribingStart,
     onTranscribingEnd,
     onAsrComplete,
-    onTranscript,
+    pauseListening,
+    resumeListening,
   ]);
 
-  const handleClick = useCallback(() => {
-    if (disabled) return;
-    if (isRecording) {
-      handleStopRecording();
-    } else {
-      handleStartRecording();
-    }
-  }, [disabled, isRecording, handleStartRecording, handleStopRecording]);
+  useEffect(() => {
+    if (error) setStatusText(error);
+  }, [error]);
 
-  // 权限检查状态
-  if (hasPermission === false && !isRecording) {
-    return (
-      <div className="flex flex-col items-center gap-4">
-        <div className="relative">
-          <div className="w-20 h-20 rounded-full bg-red-500/20 border-2 border-red-500/50 flex items-center justify-center">
-            <Mic className="w-8 h-8 text-red-400" />
-          </div>
-        </div>
-        <p className="text-sm text-red-400 text-center">{error || '请授权麦克风以使用语音功能'}</p>
-        <Button variant="outline" size="sm" onClick={handleStartRecording} disabled={disabled}>
-          授权麦克风
-        </Button>
-      </div>
-    );
-  }
+  useEffect(() => {
+    let ctrlTimer: ReturnType<typeof setTimeout> | null = null;
+    const onDown = (e: KeyboardEvent) => {
+      if (e.key === 'Control' && !e.repeat && !ctrlTimer) {
+        ctrlTimer = setTimeout(() => {
+          ctrlTimer = null;
+        }, 400);
+      }
+    };
+    const onUp = (e: KeyboardEvent) => {
+      if (e.key === 'Control' && ctrlTimer) {
+        clearTimeout(ctrlTimer);
+        ctrlTimer = null;
+        e.preventDefault();
+        if (active) {
+          stopListening();
+          setActive(false);
+        } else {
+          setActive(true);
+          startListening();
+        }
+      }
+    };
+    window.addEventListener('keydown', onDown);
+    window.addEventListener('keyup', onUp);
+    return () => {
+      window.removeEventListener('keydown', onDown);
+      window.removeEventListener('keyup', onUp);
+    };
+  }, [active, startListening, stopListening]);
+
+  // 更新状态文字
+  useEffect(() => {
+    if (!active) {
+      setStatusText(hasPermission === false ? '麦克风未授权' : '点击授权麦克风');
+    } else if (isPaused) {
+      setStatusText('录音已暂停');
+    } else if (disabled) {
+      setStatusText('AI 处理中...');
+    } else if (isRecording && isSpeaking) {
+      setStatusText('检测到语音...');
+    } else if (isRecording && !isSpeaking) {
+      setStatusText('正在聆听...');
+    } else {
+      setStatusText('持续监听中...');
+    }
+  }, [active, isRecording, isSpeaking, isPaused, disabled, hasPermission]);
+
+  const formatDuration = (s: number) =>
+    `${Math.floor(s / 60)
+      .toString()
+      .padStart(2, '0')}:${(s % 60).toString().padStart(2, '0')}`;
+
+  const handleToggle = useCallback(async () => {
+    if (active) {
+      stopListening();
+      setActive(false);
+    } else {
+      setActive(true);
+      await startListening();
+    }
+  }, [active, startListening, stopListening]);
 
   return (
-    <div className="flex flex-col items-center gap-4">
-      {/* 录音按钮 */}
+    <div className="flex flex-col items-center gap-3">
+      {/* 主按钮 */}
       <button
-        onClick={handleClick}
-        disabled={disabled}
+        onClick={handleToggle}
         className="relative group focus:outline-none"
-        aria-label={isRecording ? '停止录音' : '开始录音'}
+        aria-label={active ? '关闭麦克风' : '开启麦克风'}
       >
-        {/* 脉冲光环（录音时显示） */}
-        {isRecording && (
+        {active && isRecording && isSpeaking && (
           <>
             <div className="absolute inset-0 w-20 h-20 rounded-full bg-neon-green/20 animate-pulse-ring" />
             <div
@@ -144,45 +163,56 @@ export default function AudioRecorder({
             />
           </>
         )}
-
-        {/* 主按钮 */}
         <div
           className={`
             relative w-20 h-20 rounded-full flex items-center justify-center
             transition-all duration-300 cursor-pointer
             ${
-              isRecording
-                ? 'bg-neon-green neon-glow-green scale-110'
-                : 'bg-surface-light border-2 border-neon-green/60 hover:border-neon-green hover:neon-glow-green'
+              active
+                ? isRecording && isSpeaking
+                  ? 'bg-neon-green neon-glow-green scale-110'
+                  : 'bg-neon-green/60 border-2 border-neon-green'
+                : 'bg-surface-light border-2 border-gray-500 hover:border-neon-green/60'
             }
-            ${disabled ? 'opacity-50 cursor-not-allowed' : ''}
           `}
         >
-          {isRecording ? (
-            <Square className="w-7 h-7 text-surface-dark" />
+          {active ? (
+            <div className="flex flex-col items-center">
+              <Volume2
+                className={`w-7 h-7 ${isRecording && isSpeaking ? 'text-surface-dark' : 'text-neon-green'}`}
+              />
+              {isRecording && (
+                <span className="text-[10px] text-surface-dark font-mono mt-0.5">
+                  {formatDuration(recordingDuration)}
+                </span>
+              )}
+            </div>
           ) : (
-            <Mic className="w-8 h-8 text-neon-green" />
+            <Mic className="w-8 h-8 text-gray-400" />
           )}
         </div>
       </button>
 
-      {/* 状态和时长 */}
+      {/* 状态指示 */}
       <div className="text-center">
-        {isRecording && (
-          <div className="flex items-center justify-center gap-2 mb-1">
-            <span className="w-2 h-2 rounded-full bg-red-500 animate-pulse-dot" />
-            <span className="text-neon-green font-mono text-lg">
-              {formatDuration(recordingDuration)}
-            </span>
-            <span className="text-xs text-gray-500">/ 0:30</span>
-          </div>
+        <div className="flex items-center justify-center gap-2">
+          {active && (
+            <span
+              className={`w-2 h-2 rounded-full ${isSpeaking ? 'bg-neon-green animate-pulse-dot' : isRecording ? 'bg-yellow-400' : 'bg-green-500'}`}
+            />
+          )}
+          <p
+            className={`text-sm ${active ? (isSpeaking ? 'text-neon-green' : 'text-gray-300') : 'text-gray-500'}`}
+          >
+            {statusText}
+          </p>
+        </div>
+        {active && !isSpeaking && isRecording && (
+          <p className="text-xs text-gray-500 mt-1">静音 {SILENCE_TIMEOUT / 1000}s 后自动停止</p>
         )}
-        <p
-          className={`text-sm ${isRecording ? 'text-neon-green' : error ? 'text-red-400' : 'text-gray-400'}`}
-        >
-          {statusText}
-        </p>
       </div>
     </div>
   );
 }
+
+const SILENCE_TIMEOUT = 2000;
