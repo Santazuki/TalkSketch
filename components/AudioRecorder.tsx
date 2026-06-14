@@ -78,6 +78,37 @@ export default function AudioRecorder({
     if (error) setStatusText(error);
   }, [error]);
 
+  useEffect(() => {
+    let ctrlTimer: ReturnType<typeof setTimeout> | null = null;
+    const onDown = (e: KeyboardEvent) => {
+      if (e.key === 'Control' && !e.repeat && !ctrlTimer) {
+        ctrlTimer = setTimeout(() => {
+          ctrlTimer = null;
+        }, 400);
+      }
+    };
+    const onUp = (e: KeyboardEvent) => {
+      if (e.key === 'Control' && ctrlTimer) {
+        clearTimeout(ctrlTimer);
+        ctrlTimer = null;
+        e.preventDefault();
+        if (active) {
+          stopListening();
+          setActive(false);
+        } else {
+          setActive(true);
+          startListening();
+        }
+      }
+    };
+    window.addEventListener('keydown', onDown);
+    window.addEventListener('keyup', onUp);
+    return () => {
+      window.removeEventListener('keydown', onDown);
+      window.removeEventListener('keyup', onUp);
+    };
+  }, [active, startListening, stopListening]);
+
   // 更新状态文字
   useEffect(() => {
     if (!active) {
