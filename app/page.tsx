@@ -45,13 +45,77 @@ export default function Home() {
   const pendingCanvasCommandRef = useRef<string | null>(null);
   const [canvasCommandSeq, setCanvasCommandSeq] = useState(0);
 
-  // Canvas 挂载后才能执行绘图（ref 在 render 之前为 null）
-  // 用 seq 计数器触发，确保每次新指令都能执行（isCanvasVisible 不变时 useEffect 不触发）
+  const LS_KEYS = {
+    mermaidCode: 'talksketch-mermaid-code',
+    mermaidTitle: 'talksketch-mermaid-title',
+    canvasImage: 'talksketch-canvas-image',
+    canvasVisible: 'talksketch-canvas-visible',
+    costBreakdown: 'talksketch-cost',
+  } as const;
+
+  // 页面加载时从 localStorage 恢复状态
   useEffect(() => {
-    if (canvasCommandSeq === 0) return; // 初始值跳过
+    // 恢复对话历史
+    const hasHistory = historyRef.current.load();
+    if (hasHistory) {
+      setHistoryEntries(historyRef.current.getFullHistory());
+    }
+
+    // 恢复 Mermaid
+    const savedCode = localStorage.getItem(LS_KEYS.mermaidCode);
+    const savedTitle = localStorage.getItem(LS_KEYS.mermaidTitle);
+    if (savedCode) {
+      setMermaidCode(savedCode);
+      setMermaidTitle(savedTitle || '');
+      setRecordingState('rendered');
+    }
+
+    // 恢复 Canvas
+    const savedCanvas = localStorage.getItem(LS_KEYS.canvasImage);
+    const savedVisible = localStorage.getItem(LS_KEYS.canvasVisible);
+    if (savedVisible === 'true') {
+      setIsCanvasVisible(true);
+      if (savedCanvas) {
+        pendingCanvasRestoreRef.current = savedCanvas;
+        setCanvasCommandSeq(1); // 触发 useEffect 来恢复 canvas
+      }
+    }
+
+    // 恢复费用
+    const savedCost = localStorage.getItem(LS_KEYS.costBreakdown);
+    if (savedCost) {
+      try {
+        setCostBreakdown(JSON.parse(savedCost));
+      } catch {
+        /* ignore */
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const pendingCanvasRestoreRef = useRef<string | null>(null);
+
+  // Canvas 挂载后执行绘图 / 恢复已保存图像
+  useEffect(() => {
+    if (canvasCommandSeq === 0) return;
+
+    // 恢复模式：从 localStorage 加载已保存的 canvas 图像
+    if (pendingCanvasRestoreRef.current) {
+      const img = new Image();
+      img.onload = () => {
+        const canvas = canvasRef.current?.getCanvas();
+        if (canvas) {
+          const ctx = canvas.getContext('2d');
+          if (ctx) ctx.drawImage(img, 0, 0);
+        }
+      };
+      img.src = pendingCanvasRestoreRef.current;
+      pendingCanvasRestoreRef.current = null;
+      return;
+    }
+
     if (!isCanvasVisible) {
       setIsCanvasVisible(true);
-      // isCanvasVisible 变化后会再次触发本 effect
       return;
     }
     const cmd = pendingCanvasCommandRef.current;
@@ -62,6 +126,24 @@ export default function Home() {
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [canvasCommandSeq, isCanvasVisible]);
+
+  // 持久化 Mermaid 代码
+  useEffect(() => {
+    if (mermaidCode && mermaidCode !== 'UNSUPPORTED' && mermaidCode !== 'FALLBACK_CANVAS') {
+      localStorage.setItem(LS_KEYS.mermaidCode, mermaidCode);
+      localStorage.setItem(LS_KEYS.mermaidTitle, mermaidTitle);
+    }
+  }, [mermaidCode, mermaidTitle]);
+
+  // 持久化费用
+  useEffect(() => {
+    localStorage.setItem(LS_KEYS.costBreakdown, JSON.stringify(costBreakdown));
+  }, [costBreakdown]);
+
+  // 持久化 Canvas 可见性
+  useEffect(() => {
+    localStorage.setItem(LS_KEYS.canvasVisible, String(isCanvasVisible));
+  }, [isCanvasVisible]);
 
   // TTS 静音状态
   const [isMuted, setIsMuted] = useState(false);
@@ -284,6 +366,14 @@ export default function Home() {
     (text: string) => {
       const ok = executeCanvasCommands(text);
       if (ok) {
+        // 保存 Canvas 到 localStorage
+        try {
+          const dataUrl = canvasRef.current?.getCanvas()?.toDataURL('image/png');
+          if (dataUrl) localStorage.setItem(LS_KEYS.canvasImage, dataUrl);
+        } catch {
+          /* ignore */
+        }
+
         historyRef.current.addAssistantResponse('FALLBACK_CANVAS', '基础绘图模式');
         setHistoryEntries(historyRef.current.getFullHistory());
         speak('使用基础绘图模式');
