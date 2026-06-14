@@ -53,3 +53,4 @@ SUBMISSION_GUIDE.md
 .prettierrc.json
 七牛云议题.md
 /.next/
+tsconfig.tsbuildinfo
