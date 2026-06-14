@@ -286,10 +286,70 @@ export default function Home() {
     // speak 由 executeCanvasWithHistory 统一处理
   };
 
+  // ========== 记忆恢复：从历史中查找匹配的 Mermaid 代码 ==========
+  const RECALL_KEYWORDS = [
+    '看看',
+    '回顾',
+    '刚才',
+    '之前',
+    '上一个',
+    '回忆',
+    '查看',
+    '显示',
+    '回到',
+  ];
+
+  const tryRecallFromHistory = useCallback(
+    (text: string): boolean => {
+      const hasRecall = RECALL_KEYWORDS.some(kw => text.includes(kw));
+      if (!hasRecall) return false;
+
+      // 从后往前找最近一个包含 Mermaid 代码的助手消息
+      const history = historyRef.current.getFullHistory();
+      for (let i = history.length - 1; i >= 0; i--) {
+        const entry = history[i];
+        if (entry.role === 'assistant' && entry.mermaidCode) {
+          setMermaidCode(entry.mermaidCode);
+          setMermaidTitle(entry.title || '');
+          setRecordingState('rendered');
+          setIsAgentLoading(false);
+          setIsCanvasVisible(false);
+          setError(null);
+          speak(entry.title || '已恢复之前的图表');
+          // 也记录到历史
+          historyRef.current.addUserMessage(text);
+          historyRef.current.addAssistantResponse(entry.mermaidCode, entry.title || '');
+          setHistoryEntries(historyRef.current.getFullHistory());
+          return true;
+        }
+      }
+      return false;
+    },
+    [speak]
+  );
+
+  /** 点击历史条目恢复 Mermaid */
+  const handleHistoryClick = useCallback(
+    (entry: ConversationEntry) => {
+      if (entry.role === 'assistant' && entry.mermaidCode) {
+        setMermaidCode(entry.mermaidCode);
+        setMermaidTitle(entry.title || '');
+        setRecordingState('rendered');
+        setError(null);
+        speak('已切换到该图表');
+      }
+    },
+    [speak]
+  );
+
   // ========== 核心流程: 收到识别文本 ==========
   const handleTranscript = useCallback(
     async (text: string) => {
       setTranscript(text);
+
+      // 记忆恢复预检：如果是"看看之前"类指令，直接从缓存取
+      if (tryRecallFromHistory(text)) return;
+
       setRecordingState('agent-thinking');
       setIsAgentLoading(true);
       setError(null);
@@ -522,16 +582,29 @@ export default function Home() {
                     {historyEntries.map((entry, i) => (
                       <div
                         key={i}
+                        onClick={() => handleHistoryClick(entry)}
                         className={`text-xs p-2 rounded-lg animate-fade-in ${
                           entry.role === 'user'
                             ? 'bg-surface-light/50 text-gray-300'
-                            : 'bg-neon-green/10 text-neon-green'
+                            : entry.mermaidCode
+                              ? 'bg-neon-green/10 text-neon-green cursor-pointer hover:bg-neon-green/20 transition-colors'
+                              : 'bg-neon-green/10 text-neon-green'
                         }`}
+                        title={
+                          entry.role === 'assistant' && entry.mermaidCode
+                            ? '点击查看此图表'
+                            : undefined
+                        }
                       >
                         <span className="font-medium opacity-70">
                           {entry.role === 'user' ? '你' : 'AI'}:
                         </span>{' '}
                         <span>{entry.content}</span>
+                        {entry.role === 'assistant' && entry.mermaidCode && (
+                          <span className="ml-1 text-neon-blue" title="含图表">
+                            &#9671;
+                          </span>
+                        )}
                       </div>
                     ))}
                   </div>

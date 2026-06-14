@@ -60,19 +60,15 @@ export async function POST(request: NextRequest) {
       { role: 'system', content: SYSTEM_PROMPT },
     ];
 
-    // 添加对话历史（最近10轮），助手消息附带 Mermaid 代码上下文
+    // 添加对话历史（最近10轮），助手消息附标题帮助 Agent 理解上下文
     if (Array.isArray(history)) {
-      const recentHistory = history.slice(-20); // 10轮 * 2条 = 20条消息
+      const recentHistory = history.slice(-20);
       for (const entry of recentHistory) {
         let content = entry.content;
-        // 助手消息：附加之前生成的 Mermaid 代码，供 Agent 参考/修改
-        if (entry.role === 'assistant' && entry.mermaidCode) {
-          content = `${content}\n\n[上轮生成的 Mermaid 代码]\n\`\`\`mermaid\n${entry.mermaidCode}\n\`\`\``;
+        if (entry.role === 'assistant' && entry.title) {
+          content = `[图表: ${entry.title}] ${content}`;
         }
-        messages.push({
-          role: entry.role,
-          content,
-        });
+        messages.push({ role: entry.role, content });
       }
     }
 
