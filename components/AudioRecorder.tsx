@@ -33,8 +33,13 @@ export default function AudioRecorder({
     hasPermission,
     onTranscribed,
   } = useMediaRecorder();
-  const [statusText, setStatusText] = useState('点击授权麦克风');
+  const [statusText, setStatusText] = useState('正在请求麦克风...');
   const [active, setActive] = useState(false);
+
+  useEffect(() => {
+    setActive(true);
+    startListening();
+  }, []);
 
   const VOICE_STOP = ['结束', '停止', '暂停', '关闭', '别听'];
   const VOICE_START = ['开始', '继续', '恢复', '打开'];
