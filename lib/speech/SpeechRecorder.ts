@@ -1,4 +1,6 @@
-// 语音识别封装
+// 语音识别封装（Web Speech API - 保留作为后备方案）
+// @ts-nocheck - 旧版 Web Speech API 类型不完整
+
 export class SpeechRecorder {
   private recognition: SpeechRecognition | null = null;
   private isRecording = false;
