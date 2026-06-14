@@ -1,169 +1,412 @@
 'use client';
 
-import { useRef, useState } from 'react';
-import CanvasArea from '@/components/CanvasArea';
+import { useCallback, useRef, useState } from 'react';
+import { Volume2, VolumeX, Sparkles, MessageSquare } from 'lucide-react';
 import AudioRecorder from '@/components/AudioRecorder';
-import ModeToggle from '@/components/ModeToggle';
+import MermaidRenderer from '@/components/MermaidRenderer';
+import StatusMessage from '@/components/StatusMessage';
 import CostIndicator from '@/components/CostIndicator';
+import CanvasArea, { type CanvasAreaHandle } from '@/components/CanvasArea';
+import { Card, CardContent } from '@/components/ui/card';
+import { Button } from '@/components/ui/button';
+import { ScrollArea } from '@/components/ui/scroll-area';
+import { ConversationHistory } from '@/lib/context/conversationHistory';
 import { CommandParser } from '@/lib/parser/CommandParser';
+import { TTS } from '@/lib/speech/TTS';
+import type { RecordingState, CostBreakdown, ConversationEntry } from '@/lib/types';
 import { POSITIONS, SIZES } from '@/lib/utils/constants';
 
 export default function Home() {
-  const canvasRef = useRef<HTMLCanvasElement>(null);
+  // ========== 核心状态 ==========
+  const [recordingState, setRecordingState] = useState<RecordingState>('idle');
+  const [mermaidCode, setMermaidCode] = useState<string | null>(null);
+  const [mermaidTitle, setMermaidTitle] = useState('');
+  const [transcript, setTranscript] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [isCanvasVisible, setIsCanvasVisible] = useState(false);
+  const [historyEntries, setHistoryEntries] = useState<ConversationEntry[]>([]);
   const [currentColor, setCurrentColor] = useState('#000000');
-  const [status, setStatus] = useState('等待语音输入...');
-  const [useMimo, setUseMimo] = useState(false);
-  const [mimoCount, setMimoCount] = useState(0);
-  const [imageCount, setImageCount] = useState(0);
-  const parser = new CommandParser();
+  const [isAgentLoading, setIsAgentLoading] = useState(false);
 
-  const handleTranscript = async (text: string) => {
-    setStatus(`识别: ${text}`);
+  // ========== 费用状态 ==========
+  const [costBreakdown, setCostBreakdown] = useState<CostBreakdown>({
+    asrCalls: 0,
+    agentCalls: 0,
+    asrCost: 0,
+    agentCost: 0,
+    total: 0,
+  });
 
-    if (useMimo) {
-      setMimoCount(prev => prev + 1);
-    }
+  // ========== 持久化实例 ==========
+  const historyRef = useRef<ConversationHistory>(new ConversationHistory());
+  const ttsRef = useRef<TTS>(new TTS());
+  const parserRef = useRef<CommandParser>(new CommandParser());
+  const canvasRef = useRef<CanvasAreaHandle>(null);
 
-    // 检查是否是图像生成指令
-    if (text.includes('生成') || text.includes('画一张')) {
-      await handleImageGeneration(text);
-      return;
-    }
+  // TTS 静音状态
+  const [isMuted, setIsMuted] = useState(false);
 
-    const command = parser.parse(text);
-    if (!command) {
-      setStatus('无法识别指令');
-      return;
-    }
-
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
-
-    switch (command.type) {
-      case 'drawCircle':
-        drawCircle(ctx, command.params);
-        break;
-      case 'drawRectangle':
-        drawRectangle(ctx, command.params);
-        break;
-      case 'drawLine':
-        drawLine(ctx, command.params);
-        break;
-      case 'clear':
-        ctx.clearRect(0, 0, 800, 600);
-        setStatus('画布已清空');
-        break;
-      case 'setColor':
-        setCurrentColor(command.params?.color || '#000000');
-        setStatus(`颜色设置为 ${command.params?.colorName}`);
-        break;
-      default:
-        setStatus(`已执行: ${command.type}`);
-    }
-  };
-
-  const handleImageGeneration = async (prompt: string) => {
-    try {
-      const res = await fetch('/api/generate-image', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ prompt, confirmed: true }),
-      });
-      const data = await res.json();
-
-      if (data.code === 0) {
-        setImageCount(prev => prev + 1);
-        const img = new Image();
-        img.crossOrigin = 'anonymous';
-        img.onload = () => {
-          const canvas = canvasRef.current;
-          if (!canvas) return;
-          const ctx = canvas.getContext('2d');
-          if (!ctx) return;
-          ctx.drawImage(img, 250, 150, 300, 300);
-          setStatus('图片已生成');
-        };
-        img.src = data.data.url;
-      } else {
-        setStatus(`生成失败: ${data.message}`);
+  // ========== TTS 辅助 ==========
+  const speak = useCallback(
+    (text: string) => {
+      if (!isMuted) {
+        ttsRef.current.speak(text);
       }
-    } catch (error) {
-      setStatus('图像生成错误');
+    },
+    [isMuted]
+  );
+
+  const toggleMute = useCallback(() => {
+    const muted = !isMuted;
+    setIsMuted(muted);
+    ttsRef.current.setMuted(muted);
+  }, [isMuted]);
+
+  // ========== Canvas 兜底绘制 ==========
+  const executeCanvasCommand = useCallback(
+    (text: string) => {
+      const canvas = canvasRef.current?.getCanvas();
+      if (!canvas) return;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return;
+
+      const command = parserRef.current.parse(text);
+      if (!command) {
+        setError('无法理解的指令，请尝试"画一个圆形"、"画一个方块"等');
+        return;
+      }
+
+      switch (command.type) {
+        case 'drawCircle':
+          drawShape(ctx, command.params, 'circle');
+          break;
+        case 'drawRectangle':
+          drawShape(ctx, command.params, 'rectangle');
+          break;
+        case 'drawLine':
+          drawShape(ctx, command.params, 'line');
+          break;
+        case 'setColor':
+          const color = command.params?.color || '#000000';
+          setCurrentColor(color);
+          speak(`颜色已设置为${command.params?.colorName || ''}`);
+          setError(null);
+          break;
+        case 'clear':
+          ctx.clearRect(0, 0, 800, 600);
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(0, 0, 800, 600);
+          speak('画布已清空');
+          setError(null);
+          break;
+        case 'undo':
+          // 简单撤销：不处理（由 CanvasManager 管理）
+          speak('撤销功能暂不可用');
+          setError(null);
+          break;
+        default:
+          setError(`未知指令: ${command.type}`);
+      }
+    },
+    [speak]
+  );
+
+  /** 在 Canvas 上绘制图形 */
+  const drawShape = (
+    ctx: CanvasRenderingContext2D,
+    params:
+      | {
+          position?: string;
+          size?: string;
+          color?: string | null;
+          colorName?: string | null;
+          width?: number;
+          widthName?: string;
+        }
+      | undefined,
+    shape: 'circle' | 'rectangle' | 'line'
+  ) => {
+    const posKey = (params?.position as string) || 'center';
+    const sizeKey = (params?.size as string) || 'medium';
+    const pos = POSITIONS[posKey] || POSITIONS.center;
+    const size = SIZES[sizeKey] || SIZES.medium;
+    const x = 800 * pos.x;
+    const y = 600 * pos.y;
+    const color = (params?.color as string) || currentColor;
+
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 3;
+
+    switch (shape) {
+      case 'circle':
+        ctx.beginPath();
+        ctx.arc(x, y, size.circle, 0, Math.PI * 2);
+        ctx.stroke();
+        break;
+      case 'rectangle':
+        ctx.strokeRect(
+          x - size.rectangle / 2,
+          y - size.rectangle / 2,
+          size.rectangle,
+          size.rectangle
+        );
+        break;
+      case 'line':
+        ctx.beginPath();
+        ctx.moveTo(x - size.line / 2, y);
+        ctx.lineTo(x + size.line / 2, y);
+        ctx.stroke();
+        break;
     }
+
+    speak(`已画${shape === 'circle' ? '圆形' : shape === 'rectangle' ? '矩形' : '线条'}`);
   };
 
-  const drawCircle = (ctx: CanvasRenderingContext2D, params: any) => {
-    const pos = POSITIONS[params.position] || POSITIONS.center;
-    const size = SIZES[params.size] || SIZES.medium;
-    const x = 800 * pos.x;
-    const y = 600 * pos.y;
-    const radius = size.circle;
-    const color = params.color || currentColor;
+  // ========== 核心流程: 收到识别文本 ==========
+  const handleTranscript = useCallback(
+    async (text: string) => {
+      setTranscript(text);
+      setRecordingState('agent-thinking');
+      setIsAgentLoading(true);
+      setError(null);
 
-    ctx.beginPath();
-    ctx.arc(x, y, radius, 0, Math.PI * 2);
-    ctx.strokeStyle = color;
-    ctx.lineWidth = 3;
-    ctx.stroke();
-    setStatus(`已画圆形`);
-  };
+      // 添加用户消息到历史
+      historyRef.current.addUserMessage(text);
+      setHistoryEntries(historyRef.current.getFullHistory());
 
-  const drawRectangle = (ctx: CanvasRenderingContext2D, params: any) => {
-    const pos = POSITIONS[params.position] || POSITIONS.center;
-    const size = SIZES[params.size] || SIZES.medium;
-    const x = 800 * pos.x - size.rectangle / 2;
-    const y = 600 * pos.y - size.rectangle / 2;
-    const color = params.color || currentColor;
+      // TTS 播报识别结果
+      speak(`您说的是：${text}`);
 
-    ctx.strokeStyle = color;
-    ctx.lineWidth = 3;
-    ctx.strokeRect(x, y, size.rectangle, size.rectangle);
-    setStatus(`已画矩形`);
-  };
+      try {
+        const history = historyRef.current.getRecentHistory();
+        // 去掉刚添加的用户消息（因为 API 接收的是 history + 当前 text）
+        const historyWithoutLatest = history.slice(0, -1);
 
-  const drawLine = (ctx: CanvasRenderingContext2D, params: any) => {
-    const pos = POSITIONS[params.position] || POSITIONS.center;
-    const size = SIZES[params.size] || SIZES.medium;
-    const x = 800 * pos.x;
-    const y = 600 * pos.y;
-    const color = params.color || currentColor;
+        const res = await fetch('/api/agent', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ text, history: historyWithoutLatest }),
+        });
 
-    ctx.beginPath();
-    ctx.moveTo(x - size.line / 2, y);
-    ctx.lineTo(x + size.line / 2, y);
-    ctx.strokeStyle = color;
-    ctx.lineWidth = 3;
-    ctx.stroke();
-    setStatus(`已画线条`);
-  };
+        const data = await res.json();
+
+        if (!res.ok || data.code !== 0) {
+          // Agent API 失败 → 回退到规则引擎
+          handleFallbackToCanvas(text);
+          return;
+        }
+
+        // 更新费用统计
+        setCostBreakdown(prev => ({
+          ...prev,
+          agentCalls: prev.agentCalls + 1,
+          agentCost: prev.agentCost + 0.05,
+          total: prev.total + 0.05,
+        }));
+
+        if (data.error === 'fallback_canvas') {
+          // Agent 判断应该用 Canvas 兜底
+          handleFallbackToCanvas(text);
+          return;
+        }
+
+        if (data.error === 'not_supported' || data.mermaidCode === 'UNSUPPORTED') {
+          // 不支持 → 尝试规则引擎
+          handleFallbackToCanvas(text);
+          return;
+        }
+
+        // 成功的 Mermaid 代码
+        const code: string = data.mermaidCode;
+        const title: string = data.title || '';
+
+        setMermaidCode(code);
+        setMermaidTitle(title);
+        setRecordingState('rendering');
+        setIsAgentLoading(false);
+        setIsCanvasVisible(false);
+
+        // 添加助手响应到历史
+        historyRef.current.addAssistantResponse(code, title);
+        setHistoryEntries(historyRef.current.getFullHistory());
+
+        speak(title || '图表已生成');
+        setError(null);
+      } catch {
+        // 网络错误 → 回退到规则引擎
+        handleFallbackToCanvas(text);
+      }
+    },
+    [speak]
+  );
+
+  /** 回退到 Canvas 规则引擎 */
+  const handleFallbackToCanvas = useCallback(
+    (text: string) => {
+      setRecordingState('error');
+      setIsAgentLoading(false);
+      setIsCanvasVisible(true);
+
+      // 尝试用规则引擎解析
+      const command = parserRef.current.parse(text);
+      if (command) {
+        executeCanvasCommand(text);
+        historyRef.current.addAssistantResponse('FALLBACK_CANVAS', '基础绘图模式');
+        setHistoryEntries(historyRef.current.getFullHistory());
+        speak('使用基础绘图模式');
+        setError(null);
+      } else {
+        setError(
+          'Agent 不可用且无法匹配基础绘图指令。请尝试说"画一个圆形"、"画一个方块"或"画一条线"'
+        );
+        historyRef.current.addAssistantError('not_supported');
+        setHistoryEntries(historyRef.current.getFullHistory());
+        speak('抱歉，无法处理该指令');
+      }
+    },
+    [executeCanvasCommand, speak]
+  );
+
+  /** Agent 重试 */
+  const handleRetry = useCallback(() => {
+    if (transcript) {
+      handleTranscript(transcript);
+    }
+  }, [transcript, handleTranscript]);
+
+  // ========== ASR 状态回调 ==========
+  const handleTranscribingStart = useCallback(() => {
+    setRecordingState('transcribing');
+    setIsCanvasVisible(false);
+  }, []);
+
+  const handleTranscribingEnd = useCallback(() => {
+    // ASR 结束，等待 Agent 调用
+  }, []);
+
+  // ========== 更新 ASR 费用（在 AudioRecorder 中记录） ==========
+  const recordAsrCall = useCallback(() => {
+    setCostBreakdown(prev => ({
+      ...prev,
+      asrCalls: prev.asrCalls + 1,
+      asrCost: prev.asrCost + 0.04,
+      total: prev.total + 0.04,
+    }));
+  }, []);
 
   return (
-    <main style={{ padding: '40px', maxWidth: '900px', margin: '0 auto' }}>
-      <h1 style={{ marginBottom: '10px' }}>TalkSketch - AI语音绘图工具</h1>
-      <p style={{ color: '#666', marginBottom: '30px' }}>Next.js + MIMO + GPT-image-2</p>
+    <div className="min-h-screen bg-[#0f0f1a] flex flex-col">
+      {/* ======== Header ======== */}
+      <header className="border-b border-surface-light bg-[#1a1a2e]/80 backdrop-blur sticky top-0 z-50">
+        <div className="max-w-[1400px] mx-auto px-6 py-4 flex items-center justify-between">
+          <div className="flex items-center gap-3">
+            <Sparkles className="w-6 h-6 text-neon-green" />
+            <div>
+              <h1 className="text-xl font-bold text-neon-green neon-text-green">TalkSketch</h1>
+              <p className="text-xs text-gray-500">AI 语音图表工具</p>
+            </div>
+          </div>
+          <Button
+            variant="ghost"
+            size="icon"
+            onClick={toggleMute}
+            title={isMuted ? '取消静音' : '静音'}
+          >
+            {isMuted ? (
+              <VolumeX className="w-5 h-5 text-gray-500" />
+            ) : (
+              <Volume2 className="w-5 h-5 text-neon-blue" />
+            )}
+          </Button>
+        </div>
+      </header>
 
-      <CostIndicator mimoCount={mimoCount} imageCount={imageCount} />
-      <ModeToggle onModeChange={setUseMimo} />
-      <AudioRecorder onTranscript={handleTranscript} />
+      {/* ======== Main Content ======== */}
+      <div className="flex flex-col lg:flex-row gap-4 p-4 max-w-[1400px] mx-auto w-full flex-1">
+        {/* ======== Left: Mermaid Display (70%) ======== */}
+        <main className="lg:w-[70%] flex flex-col gap-4">
+          <MermaidRenderer
+            code={mermaidCode}
+            title={mermaidTitle}
+            isLoading={isAgentLoading}
+            onRetry={handleRetry}
+          />
 
-      <div style={{ marginBottom: '20px' }}>
-        <p style={{ fontSize: '14px', color: '#555' }}>状态: {status}</p>
-        <p style={{ fontSize: '14px', color: '#555' }}>当前颜色: {currentColor}</p>
+          {/* Canvas 兜底区域 */}
+          <CanvasArea
+            ref={canvasRef}
+            visible={isCanvasVisible}
+            onClose={() => setIsCanvasVisible(false)}
+          />
+        </main>
+
+        {/* ======== Right: Control Panel (30%) ======== */}
+        <aside className="lg:w-[30%] flex flex-col gap-4">
+          {/* 录音按钮区 */}
+          <Card className="border-surface-light bg-[#1a1a2e]">
+            <CardContent className="p-6 flex justify-center">
+              <AudioRecorder
+                onTranscript={handleTranscript}
+                onTranscribingStart={handleTranscribingStart}
+                onTranscribingEnd={handleTranscribingEnd}
+                disabled={recordingState === 'agent-thinking'}
+              />
+            </CardContent>
+          </Card>
+
+          {/* 状态信息 */}
+          <StatusMessage
+            state={recordingState}
+            transcript={transcript}
+            title={mermaidTitle}
+            error={error || undefined}
+          />
+
+          {/* 费用统计 */}
+          <CostIndicator costBreakdown={costBreakdown} />
+
+          {/* 对话历史 */}
+          <Card className="border-surface-light bg-[#1a1a2e] flex-1">
+            <CardContent className="p-4">
+              <div className="flex items-center gap-2 mb-3">
+                <MessageSquare className="w-4 h-4 text-gray-500" />
+                <h3 className="text-sm font-medium text-gray-400">对话历史</h3>
+                <span className="text-xs text-gray-600 ml-auto">{historyEntries.length} 条</span>
+              </div>
+              <ScrollArea className="h-48">
+                {historyEntries.length === 0 ? (
+                  <p className="text-xs text-gray-600 text-center py-4">暂无对话记录</p>
+                ) : (
+                  <div className="space-y-2">
+                    {historyEntries.map((entry, i) => (
+                      <div
+                        key={i}
+                        className={`text-xs p-2 rounded-lg animate-fade-in ${
+                          entry.role === 'user'
+                            ? 'bg-surface-light/50 text-gray-300'
+                            : 'bg-neon-green/10 text-neon-green'
+                        }`}
+                      >
+                        <span className="font-medium opacity-70">
+                          {entry.role === 'user' ? '你' : 'AI'}:
+                        </span>{' '}
+                        <span>{entry.content}</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </ScrollArea>
+            </CardContent>
+          </Card>
+        </aside>
       </div>
 
-      <CanvasArea ref={canvasRef} />
-
-      <div style={{ marginTop: '20px', fontSize: '14px', color: '#666' }}>
-        <h3>支持的语音指令:</h3>
-        <ul>
-          <li>画一个圆 / 画一个方块 / 画一条线</li>
-          <li>在左边画一个红色的大圆</li>
-          <li>生成一只可爱的猫（AI 图像）</li>
-          <li>清空画布</li>
-        </ul>
-      </div>
-    </main>
+      {/* ======== Footer ======== */}
+      <footer className="border-t border-surface-light bg-[#1a1a2e]/50">
+        <div className="max-w-[1400px] mx-auto px-6 py-3 text-center text-xs text-gray-600">
+          TalkSketch · 纯语音控制 · 基于 MIMO-v2.5 多模态大模型 · Token Plan 会员
+        </div>
+      </footer>
+    </div>
   );
 }

@@ -1,4 +1,4 @@
-import type { PositionPercent, Size } from './types';
+import type { PositionPercent, Size } from '../types';
 
 // 颜色映射
 export const COLORS: Record<string, string> = {
