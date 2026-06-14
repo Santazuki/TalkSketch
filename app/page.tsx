@@ -308,28 +308,12 @@ export default function Home() {
   const tryRecallFromHistory = useCallback(
     (text: string): boolean => {
       const hasRecall = RECALL_KEYWORDS.some(kw => text.includes(kw));
-      if (!hasRecall) return false;
-
-      // 提取搜索关键词：去掉回忆指令词和虚词
-      const stopWords = [
-        ...RECALL_KEYWORDS,
-        '画的',
-        '那个',
-        '一个',
-        '的',
-        '一下',
-        '下',
-        '给我',
-        '帮我',
-      ];
-      let query = text;
-      stopWords.forEach(w => {
-        query = query.replace(w, '');
-      });
-      query = query.trim();
+      // 也检测数字编号："第1个""第一个图""第2张"
+      const numMatch = text.match(/第\s*(\d+|[一二三四五六七八九十])\s*([个张幅次])/);
+      if (!hasRecall && !numMatch) return false;
 
       const history = historyRef.current.getFullHistory();
-      // 收集候选：有 Mermaid 代码的助手条目 + 关联的用户消息
+      // 收集候选（有 Mermaid 代码的助手条目 + 关联用户消息）
       const candidates: { entry: ConversationEntry; userText: string }[] = [];
       for (let i = 0; i < history.length; i++) {
         if (history[i].role === 'assistant' && history[i].mermaidCode) {
@@ -345,40 +329,86 @@ export default function Home() {
       }
       if (candidates.length === 0) return false;
 
-      // "最开始/最早/第一个" → 取最早一个；否则默认取最近
-      let bestMatch =
-        text.includes('最开始') || text.includes('最早') || text.includes('第一个')
-          ? candidates[0]
-          : candidates[candidates.length - 1];
+      let targetIdx = -1;
 
-      // 有关键词时做模糊匹配（标题 + 用户原文）
-      if (query.length > 0) {
-        let bestScore = 0;
-        for (const c of candidates) {
-          const target = (c.entry.title || '') + ' ' + c.userText;
-          let score = 0;
-          for (const ch of query) {
-            if (target.includes(ch)) score++;
-          }
-          if (target.includes(query)) score += query.length * 3;
-          if ((c.entry.title || '').includes(query)) score += query.length * 5;
-          if (score > bestScore) {
-            bestScore = score;
-            bestMatch = c;
-          }
+      // 数字编号优先："第2个" → candidates[1]
+      if (numMatch) {
+        const numStr = numMatch[1];
+        const numMap: Record<string, number> = {
+          一: 1,
+          二: 2,
+          三: 3,
+          四: 4,
+          五: 5,
+          六: 6,
+          七: 7,
+          八: 8,
+          九: 9,
+          十: 10,
+        };
+        const n = numMap[numStr] ?? parseInt(numStr, 10);
+        if (n >= 1 && n <= candidates.length) targetIdx = n - 1;
+      }
+
+      // 文字匹配作为备选
+      if (targetIdx < 0) {
+        // 提取查询关键词
+        const stopWords = [
+          ...RECALL_KEYWORDS,
+          '画的',
+          '那个',
+          '一个',
+          '的',
+          '一下',
+          '下',
+          '给我',
+          '帮我',
+          '图',
+        ];
+        let query = text;
+        stopWords.forEach(w => {
+          query = query.replace(w, '');
+        });
+        query = query.trim();
+
+        // "最开始/最早"→第一个，否则默认最近
+        targetIdx = text.includes('最开始') || text.includes('最早') ? 0 : candidates.length - 1;
+
+        if (query.length > 0) {
+          let bestScore = 0;
+          candidates.forEach((c, i) => {
+            const target = (c.entry.title || '') + ' ' + c.userText;
+            let score = 0;
+            for (const ch of query) {
+              if (target.includes(ch)) score++;
+            }
+            if (target.includes(query)) score += query.length * 3;
+            if ((c.entry.title || '').includes(query)) score += query.length * 5;
+            if (score > bestScore) {
+              bestScore = score;
+              targetIdx = i;
+            }
+          });
         }
       }
 
-      const { entry } = bestMatch;
+      if (targetIdx < 0 || targetIdx >= candidates.length) return false;
+      const { entry } = candidates[targetIdx];
+
+      // 恢复图表（不重复写入历史——只记录一条查看记录）
       setMermaidCode(entry.mermaidCode!);
       setMermaidTitle(entry.title || '');
       setRecordingState('rendered');
       setIsAgentLoading(false);
       setIsCanvasVisible(false);
       setError(null);
-      speak(entry.title || '已恢复之前的图表');
+      speak(`已查看：${entry.title || `第${targetIdx + 1}个图表`}`);
+      // 只在历史中追加一条轻量查看记录，不重复复制代码
       historyRef.current.addUserMessage(text);
-      historyRef.current.addAssistantResponse(entry.mermaidCode!, entry.title || '');
+      historyRef.current.addAssistantResponse(
+        entry.mermaidCode!,
+        `↳ ${entry.title || `第${targetIdx + 1}个图表`}`
+      );
       setHistoryEntries(historyRef.current.getFullHistory());
       return true;
     },
@@ -657,11 +687,25 @@ export default function Home() {
                           {entry.role === 'user' ? '你' : 'AI'}:
                         </span>{' '}
                         <span>{entry.content}</span>
-                        {entry.role === 'assistant' && entry.mermaidCode && (
-                          <span className="ml-1 text-neon-blue" title="含图表">
-                            &#9671;
-                          </span>
-                        )}
+                        {(() => {
+                          if (entry.role !== 'assistant' || !entry.mermaidCode) return null;
+                          let num = 0;
+                          for (let k = 0; k <= i; k++) {
+                            if (
+                              historyEntries[k].role === 'assistant' &&
+                              historyEntries[k].mermaidCode
+                            )
+                              num++;
+                          }
+                          return (
+                            <span
+                              className="inline-flex items-center justify-center w-4 h-4 rounded-full bg-neon-green/30 text-neon-green text-[10px] font-bold ml-1"
+                              title={`图表 #${num}`}
+                            >
+                              {num}
+                            </span>
+                          );
+                        })()}
                       </div>
                     ))}
                   </div>
