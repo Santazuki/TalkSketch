@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Volume2, VolumeX, Sparkles, MessageSquare } from 'lucide-react';
 import AudioRecorder from '@/components/AudioRecorder';
 import MermaidRenderer from '@/components/MermaidRenderer';
@@ -42,6 +42,20 @@ export default function Home() {
   const ttsRef = useRef<TTS>(new TTS());
   const parserRef = useRef<CommandParser>(new CommandParser());
   const canvasRef = useRef<CanvasAreaHandle>(null);
+  const pendingCanvasCommandRef = useRef<string | null>(null);
+
+  // Canvas 挂载后才能执行绘图（ref 在 render 之前为 null）
+  useEffect(() => {
+    if (isCanvasVisible && pendingCanvasCommandRef.current) {
+      const cmd = pendingCanvasCommandRef.current;
+      pendingCanvasCommandRef.current = null;
+      // 延迟一帧确保 Canvas DOM 已挂载
+      requestAnimationFrame(() => {
+        executeCanvasWithHistory(cmd);
+      });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isCanvasVisible]);
 
   // TTS 静音状态
   const [isMuted, setIsMuted] = useState(false);
@@ -240,14 +254,9 @@ export default function Home() {
     [speak]
   );
 
-  /** 回退到 Canvas 规则引擎 */
-  const handleFallbackToCanvas = useCallback(
+  /** 执行 Canvas 绘制 + 历史记录（供 useEffect 延迟调用） */
+  const executeCanvasWithHistory = useCallback(
     (text: string) => {
-      setRecordingState('error');
-      setIsAgentLoading(false);
-      setIsCanvasVisible(true);
-
-      // 尝试用规则引擎解析
       const command = parserRef.current.parse(text);
       if (command) {
         executeCanvasCommand(text);
@@ -266,6 +275,15 @@ export default function Home() {
     },
     [executeCanvasCommand, speak]
   );
+
+  /** 回退到 Canvas 规则引擎 */
+  const handleFallbackToCanvas = useCallback((text: string) => {
+    setRecordingState('error');
+    setIsAgentLoading(false);
+    setIsCanvasVisible(true);
+    // 存入 ref，由 useEffect 在 Canvas DOM 挂载后执行
+    pendingCanvasCommandRef.current = text;
+  }, []);
 
   /** Agent 重试 */
   const handleRetry = useCallback(() => {
