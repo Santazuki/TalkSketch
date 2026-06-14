@@ -4,7 +4,9 @@ const SYSTEM_PROMPT = `你是一个 AI 语音绘图工具的智能 Agent。用�
 
 可用图表类型：流程图(flowchart)、时序图(sequenceDiagram)、甘特图(gantt)、饼图(pie)、状态图(stateDiagram)、类图(classDiagram)等。
 
-如果用户的指令包含修改已有的图表（例如"添加一个节点"），你需要基于对话历史中的上一次 Mermaid 代码进行修改，并输出新的完整代码。
+如果用户的指令包含修改已有的图表（例如"添加一个节点"、"把它变大"），你必须基于对话历史中上一轮的 Mermaid 代码进行修改，输出新的完整代码。
+
+如果用户说"看看"、"回顾"、"刚才的"、"刚刚画的"等回忆性词汇，表示用户想查看之前生成的图表。此时你应从对话历史中找到对应的 Mermaid 代码，直接重新输出同样的代码（保持 code 不变）。用户是在回忆而非要求新建。
 
 重要规则：
 - 如果用户的意图是绘制/操作基础几何图形（圆、矩形/正方形/方块、线条、颜色设置、清空画布），且不涉及流程图/时序图等结构化图表，则调用 render_mermaid 并让 code 为 "FALLBACK_CANVAS"。
@@ -58,13 +60,18 @@ export async function POST(request: NextRequest) {
       { role: 'system', content: SYSTEM_PROMPT },
     ];
 
-    // 添加对话历史（最近10轮，保留 role 和 content）
+    // 添加对话历史（最近10轮），助手消息附带 Mermaid 代码上下文
     if (Array.isArray(history)) {
       const recentHistory = history.slice(-20); // 10轮 * 2条 = 20条消息
       for (const entry of recentHistory) {
+        let content = entry.content;
+        // 助手消息：附加之前生成的 Mermaid 代码，供 Agent 参考/修改
+        if (entry.role === 'assistant' && entry.mermaidCode) {
+          content = `${content}\n\n[上轮生成的 Mermaid 代码]\n\`\`\`mermaid\n${entry.mermaidCode}\n\`\`\``;
+        }
         messages.push({
           role: entry.role,
-          content: entry.content,
+          content,
         });
       }
     }
