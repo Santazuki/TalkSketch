@@ -1,37 +1,45 @@
 'use client';
 
+import type { CostBreakdown } from '@/lib/types';
+import { Card, CardContent } from '@/components/ui/card';
+import { Coins } from 'lucide-react';
+
 interface CostIndicatorProps {
-  mimoCount: number;
-  imageCount: number;
+  costBreakdown: CostBreakdown;
 }
 
-export default function CostIndicator({ mimoCount, imageCount }: CostIndicatorProps) {
-  const mimoCost = mimoCount * 0.04;
-  const imageCost = imageCount * 0.3;
-  const totalCost = mimoCost + imageCost;
+export default function CostIndicator({ costBreakdown }: CostIndicatorProps) {
+  const { asrCalls, agentCalls, asrCost, agentCost, total } = costBreakdown;
 
   return (
-    <div
-      style={{
-        padding: '15px',
-        background: '#f0f8ff',
-        borderRadius: '8px',
-        marginBottom: '20px',
-        border: '1px solid #0066cc',
-      }}
-    >
-      <h3 style={{ margin: '0 0 10px 0', fontSize: '14px', color: '#333' }}>费用统计</h3>
-      <div style={{ fontSize: '12px', color: '#555' }}>
-        <p>
-          MIMO 识别: {mimoCount} 次 (¥{mimoCost.toFixed(2)})
-        </p>
-        <p>
-          图像生成: {imageCount} 张 (¥{imageCost.toFixed(2)})
-        </p>
-        <p style={{ fontWeight: 'bold', marginTop: '8px', color: '#0066cc' }}>
-          总计: ¥{totalCost.toFixed(2)}
-        </p>
-      </div>
-    </div>
+    <Card className="border-surface-light bg-[#1a1a2e]">
+      <CardContent className="p-4 space-y-3">
+        <div className="flex items-center gap-2 text-sm font-medium text-gray-300">
+          <Coins className="w-4 h-4 text-neon-green" />
+          API 调用统计
+        </div>
+
+        <div className="space-y-1.5 text-xs">
+          <div className="flex justify-between text-gray-400">
+            <span>语音识别 (ASR)</span>
+            <span>
+              {asrCalls} 次 · ¥{asrCost.toFixed(2)}
+            </span>
+          </div>
+          <div className="flex justify-between text-gray-400">
+            <span>Agent 推理</span>
+            <span>
+              {agentCalls} 次 · ¥{agentCost.toFixed(2)}
+            </span>
+          </div>
+          <div className="border-t border-surface-light pt-1.5 flex justify-between text-neon-green font-medium">
+            <span>合计</span>
+            <span>¥{total.toFixed(2)}</span>
+          </div>
+        </div>
+
+        <p className="text-xs text-gray-600">Token Plan 会员 · ASR ¥0.04/次 · Agent ¥0.05/次</p>
+      </CardContent>
+    </Card>
   );
 }
